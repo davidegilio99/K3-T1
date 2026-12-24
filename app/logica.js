@@ -22,8 +22,13 @@ const chiedi = async (via, metodo = 'GET', dati) => {
 };
 // lo spazio disponibile: la pagina è disegnata larga 390 e si adatta a ogni iPhone (e al Mac)
 const misura = () => {
-  const c = getComputedStyle(document.getElementById('app')), W = innerWidth, k = lim(Math.min(W, 460) / 390, .8, 1.18), sopra = parseFloat(c.paddingTop) || 0, sotto = parseFloat(c.paddingBottom) || 0, su = (sopra ? sopra / k + 2 : 22) - 48;
-  return { W, H: innerHeight, k, su, alto: innerHeight / k - su, barra: 60 + Math.max(8, sotto / k - 6) };
+  const c = getComputedStyle(document.getElementById('margini')), W = innerWidth; let H = innerHeight, sopra = parseFloat(c.paddingTop) || 0, sotto = parseFloat(c.paddingBottom) || 0;
+  if (navigator.standalone && H > W) { // dalla schermata Home l'iPhone può dire uno schermo più corto e margini a zero: si ricavano dallo schermo vero
+    const tutto = Math.max(screen.width, screen.height), manca = tutto - H, tacca = tutto >= 812; if (manca > 0 && manca < 120) H = tutto;
+    if (!sopra) sopra = manca >= 20 && manca < 70 ? manca : tacca ? 59 : 20; if (!sotto && tacca) sotto = 34;
+  }
+  document.documentElement.style.setProperty('--alto', H + 'px'); const k = lim(Math.min(W, 460) / 390, .8, 1.18), su = (sopra ? sopra / k + 2 : 22) - 48;
+  return { W, H, k, su, alto: H / k - su, barra: 60 + Math.max(8, sotto / k - 6) };
 };
 class App extends Component {
   state = { tab: null, sez: 'occhi', emo: null, eye: '#8fc48c', dorme: false, u: null, inc: null, tMin: 10, fine: 0, dur: 0, adesso: 0, testo: '', suona: '', ult: ['ciao'], stile: 'plancia', vu: 0, vn: 0, stat: null, pronto: false, scambio: { io: '', testo: '' }, dia: [], conta: { saluti: 0, carezze: 0, parole: 0 }, giorno: '', dalle: '', indole: 'Curioso', timbro: 'Metallico', reg: { tono: 0, vel: 100, vol: 70, chiac: 3, sonno: 5 }, extra: {}, nome: '', strokes: [], lezione: '', mem: [], log: [], cuore: null,
@@ -46,7 +51,9 @@ class App extends Component {
   grande() { const t = this.tab(); return t === 'k3' || t === 'entra' || t === 'pieno' || (t === 'regola' && this.state.sez === 'occhi'); }
   componentDidMount() {
     this.vivo = true; this.copia(); this.accendi().catch(() => this.setState({ avviso: 'Non riesco ad accendere K3: ricarica la pagina.' })); this.inizio();
-    addEventListener('resize', () => this.setState({ mis: misura() })); addEventListener('online', () => { this.inizio(); });
+    const rimisura = () => { const m = misura(); if (JSON.stringify(m) !== JSON.stringify(this.state.mis)) this.setState({ mis: m }); };
+    for (const e of ['resize', 'orientationchange', 'pageshow']) addEventListener(e, rimisura); for (const t of [50, 300, 1000, 3000]) setTimeout(rimisura, t); new ResizeObserver(rimisura).observe(document.getElementById('margini'), { box: 'border-box' });
+    addEventListener('focusout', () => setTimeout(() => { if (!/INPUT/.test(document.activeElement?.tagName)) scrollTo(0, 0); rimisura(); }, 80)); // chiusa la tastiera, tutto torna al suo posto addEventListener('online', () => { this.inizio(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.ricordaCuore(); this.spedisci(); } else { this.risveglio(); this.inizio(); } });
   }
   componentDidUpdate(p, prima) {
@@ -221,4 +228,8 @@ class App extends Component {
 }
 
 render(h(App), document.getElementById('app'));
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const prima = !!navigator.serviceWorker.controller; let fatto = false; // quando arriva una versione nuova si ricarica da sola, una volta
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (prima && !fatto) { fatto = true; location.reload(); } });
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
