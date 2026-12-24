@@ -7,3 +7,6 @@ self.addEventListener('fetch', (e) => {
   const chi = e.request.mode === 'navigate' ? '/' : u.pathname;
   e.respondWith(caches.open(CASSETTO).then((c) => c.match(chi)).then((r) => r || fetch(e.request)));
 });
+// Notifiche: arrivano anche ad app chiusa
+self.addEventListener('push', (e) => { let m = {}; try { m = e.data.json(); } catch (x) { /* senza testo */ } e.waitUntil(self.registration.showNotification(m.tit || 'K3-T1', { body: m.testo || '', tag: m.tag, icon: '/img/icona-192.png', badge: '/img/icona-192.png' })); });
+self.addEventListener('notificationclick', (e) => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then((l) => l[0] ? l[0].focus() : self.clients.openWindow('/'))); });

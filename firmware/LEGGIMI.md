@@ -1,1 +1,1 @@
-Copia del motore di K3-T1 usata dall'app. Comando aggiunto qui: `ricorda` (`umore`, `energia`, `affetto`), per ritrovare lo stato d'animo dell'ultima volta; `timer` accetta anche `tot`, la durata intera.
+Copia del motore di K3-T1 usata dall'app. Comando aggiunto qui: `ricorda` (`umore`, `energia`, `affetto`), per ritrovare lo stato d'animo dell'ultima volta; `timer` accetta anche `tot`, la durata intera. Il timer ha anche `nome`, `suono` (parole separate da spazi) e altri due timer: `s1`/`t1`/`n1` e `s2`/`t2`/`n2` (secondi rimasti, durata, nome).

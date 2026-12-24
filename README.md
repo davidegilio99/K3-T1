@@ -34,6 +34,11 @@ Nel pannello del Worker aggiungi il segreto `NUOVA_PASSWORD` (almeno 10 caratter
 |---|---|
 | `src/worker.js` | server: accesso, database, collegamento con K3 e Mac |
 | `app/` | l'app: `schermate.html` (pagine), `logica.js`, `stile.css` |
+| `app/strumenti.js` | timer, spesa, promemoria, idee, concentrazione, momenti, chiamate, avvisi e valori della Dashboard |
+| `app/cruscotto.js`, `app/abitudini.js` | che cosa mostrare e quando: la tabella `PESO` dice quanto conta ogni riquadro nelle quattro parti della giornata |
+| `app/capisce.js` | le frasi pratiche che K3 capisce («pasta 9, forno 25», «ricordami…») |
+| `app/tempo.js` | date dei promemoria, comune ad app e server |
+| `src/avvisi.js` | notifiche web push |
 | `public/` | quello che Cloudflare pubblica, già pronto |
 | `firmware/` | motore di K3: la Plancia è `sPlancia()`, le forme delle emozioni sono la tabella `PLA` |
 | `strumenti/` | `costruisci.mjs` rifà `public/` da `app/` |
@@ -49,8 +54,18 @@ WebSocket verso `wss://<indirizzo>/api/filo`, con le intestazioni:
 
 Passano i messaggi JSON di `firmware/k3.h` e `k3_cmd`, al massimo 4 KB l'uno. Quello che manda l'app arriva a K3 e al Mac, e viceversa. Scrivere `ping` ogni 30 secondi per restare collegati.
 
+| Messaggio | Chi lo manda | Che cosa fa |
+|---|---|---|
+| `{"t":"avviso","k":"chiama","testo":"È pronto"}` | K3 o Mac | avviso nell'app, notifica, diario. `k`: `chiama`, `campanello`, `mac` |
+| `{"t":"stimolo","n":"arriva"}` (o `bentornato`) | Mac o K3 | fa partire i promemoria "quando ti vedo" |
+| `{"t":"casa","scena":"via"}` (`arrivo`, `notte`) | app | il Mac lancia la scena in Home Assistant. Per ora nessuno la riceve |
+| `{"t":"timer","sec":..,"tot":..,"nome":"PASTA","suono":"allarme allarme","s1":..,"t1":..,"n1":"FORNO","s2":..}` | app | timer principale più altri due, come anelli interni |
+
 ## Da sapere
-- Il timer vive nell'app: a schermo spento il tempo continua, ma non suona finché non la riapri.
+- Timer e promemoria suonano ad app chiusa solo con le notifiche accese (Strumenti, Avvisi), aprendo l'app dalla schermata Home. È una notifica normale: non è una sveglia.
+- Le registrazioni delle idee stanno nel database, fino a 3 minuti l'una; senza rete restano sul telefono e salgono dopo.
+- Il meteo viene da Open-Meteo: il telefono gli manda solo le coordinate della città scelta.
+- Le abitudini valgono dopo tre giorni diversi alla stessa ora e si dimenticano dopo 60 giorni.
 - Le lezioni scritte come «Quando dico luna, balla» funzionano già in Parla. Le altre restano salvate e serviranno al Mac.
 - La voce parte dal primo tocco (lo impone l'iPhone) e si sente anche in silenzioso da iOS 17 in poi. Si cambia in Impostazioni, Carattere.
 - Ogni parola si può modificare toccandola in Suoni; quelle originali si possono sempre ripristinare.

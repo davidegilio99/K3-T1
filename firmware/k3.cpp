@@ -179,6 +179,8 @@ static char testo[200] = ""; static double testoFino = 0; static int hh = -1, mm
 enum { V_OCCHI, V_AVVIO, V_TIMER, V_FINE, V_ORA, V_TESTO, V_PENSA, V_ASCOLTA, V_RADAR, V_LUCE, V_SONNO };
 static int vista = V_AVVIO; static float vu = 0; static double vDa = 0, storiaT = 0; static int stile = 12;
 static double timerA = 0, timerB = 0;
+static char tNome[24] = "", tFine[24] = "", tSuono[48] = ""; // nome del timer, nome di quello appena finito, parole da dire alla fine
+static struct { double a, b; char n[24]; } tAltri[2];      // gli altri timer in corso: si vedono come anelli interni
 // finestre di tempo delle viste, e piccoli effetti
 static double avvioFino = 0, fineFino = 0, occhiFino = 0, testoDa = 0, oraFino = 0, pensaFino = 0, radarFino = 0, luceFino = 0, scalaFino = 0, agganciaDa = -9999, colpoDa = -9999, oraDa = 0;
 static float gx = 0, gy = 0; static double manoFino = 0; static float manoG = 0, manoA = 0;
@@ -364,7 +366,9 @@ void k3_cmd(const char *j) {
   }
   else if (!strcmp(t, "testa")) { sveglia(); if (str(j, "mossa", s, sizeof s)) muovi(s); else { nM = 0; tieniFino = 0; mossa(clampf(numr(j, "gira", 0), -90, 90), clampf(numr(j, "inclina", 0), -20, 20), numr(j, "ms", 5000)); scalaFino = now + 2400; } }
   else if (!strcmp(t, "luce")) { sveglia(); luce = numr(j, "on", 0) > 0; luceFino = now + 2300; occhiFino = 0; }
-  else if (!strcmp(t, "timer")) { float sec = clampf(numr(j, "sec", 0), 0, 86400); timerA = now - fmaxf(0, numr(j, "tot", sec) - sec) * 1000.; timerB = sec > 0 ? now + sec * 1000. : 0; sveglia(); occhiFino = 0; }
+  else if (!strcmp(t, "timer")) { float sec = clampf(numr(j, "sec", 0), 0, 86400); timerA = now - fmaxf(0, numr(j, "tot", sec) - sec) * 1000.; timerB = sec > 0 ? now + sec * 1000. : 0; sveglia(); occhiFino = 0;
+    str(j, "nome", tNome, sizeof tNome); str(j, "suono", tSuono, sizeof tSuono); static const char *K[2][3] = {{"s1", "t1", "n1"}, {"s2", "t2", "n2"}};
+    for (int i = 0; i < 2; i++) { float r = clampf(numr(j, K[i][0], 0), 0, 86400); tAltri[i].b = r > 0 ? now + r * 1000. : 0; tAltri[i].a = now - fmaxf(0, numr(j, K[i][1], r) - r) * 1000.; str(j, K[i][2], tAltri[i].n, sizeof tAltri[i].n); } }
   else if (!strcmp(t, "ora")) { sveglia(); oraFino = now + numr(j, "ms", 6000); occhiFino = 0; }
   else if (!strcmp(t, "pensa")) { sveglia(); bool su = numr(j, "on", 1) > 0; pensaFino = su ? now + 40000 : 0; occhiFino = 0; if (su) faccia(PENSIEROSO, 40000); }
   else if (!strcmp(t, "radar")) { sveglia(); radarFino = now + numr(j, "ms", 6000); occhiFino = 0; }
@@ -775,15 +779,20 @@ static void vOcchi(float u) {
   velo = fminf(1, u * 1.6f); stile == 0 ? sFessure() : stile == 1 ? sOttiche() : stile == 2 ? sVisore() : stile == 3 ? sNucleo() : stile == 4 ? sMatrice() : stile == 5 ? sPrima() : stile == 6 ? sNebulosa() : stile == 7 ? sIride() : stile == 8 ? sBuco() : stile == 9 ? sCampo() : stile == 10 ? sOnda() : stile == 11 ? sSfera() : sPlancia();
 }
 static void tempo(char *b, size_t n, int s) { if (s >= 3600) snprintf(b, n, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60); else if (s >= 60) snprintf(b, n, "%d:%02d", s / 60, s % 60); else snprintf(b, n, "%d", s); }
+static void nomeLato(const char *n, float x, float y, float v, int al) { float l = larg(n, nullptr, 16); scritta(n, x, y, l > 74 ? fmaxf(9, 16 * 74 / l) : 16, v, al); } // i nomi lunghi si stringono
 static void vTimer(float u) { // cerchio che va a compimento
   float e = liscio(u), p = timerB ? clampf((float)((now - timerA) / (timerB - timerA)), 0, 1) : 1, rs2 = timerB ? (float)((timerB - now) / 1000) : 0; int s = (int)ceilf(rs2); float fr = s - rs2, ult = s <= 10 ? 1 - liscio(fr * 1.6f) : 0; char b[16];
   arco(160, 85, 63, 1.2f, -PI2 / 4, -PI2 / 4 + PI2 * e, .28f); for (int i = 0; i < 60; i++) { float q = i / 60.f; if (q > e) break; raggio(160, 85, 71, 71 + (i % 5 ? 4 : 8) * e, q * PI2 - PI2 / 4, 1.3f, q <= p ? .95f : .25f); }
   float fa = -PI2 / 4 + PI2 * p * e; arco(160, 85, 63, 6 + ult * 2, -PI2 / 4, fa, .95f, 9 + ult * 5); disco(160 + 63 * cosf(fa), 85 + 63 * sinf(fa), 5 + ult * 2, 1, 14);
-  for (int i = 0; i < 3; i++) { float q = -TT * .5f + i * PI2 / 3; arco(160, 85, 52, 1.2f, q, q + 1.3f * e, .4f); } if (ult > 0) arco(160, 85, 63 + fr * 26, 1.2f, 0, 7, (1 - fr) * .4f);
-  tempo(b, sizeof b, s); float sz = s >= 3600 ? 23 : s >= 60 ? 36 : 52; scritta(b, 160, 85 + sz * .35f, sz * (1 + ult * .1f), e, 1);
-  velo = e; linea(8, 85, 8 + 66 * e, 85, 1, .3f); linea(312, 85, 312 - 66 * e, 85, 1, .3f); scritta("TIMER", 8, 78, 16, .85f); tempo(b, sizeof b, (int)((timerB - timerA) / 1000 + .5)); scritta(b, 8, 103, 16, .5f); snprintf(b, sizeof b, "%d%%", (int)(p * 100)); scritta(b, 312, 78, 16, .85f, 2);
+  bool altri = tAltri[0].b > now || tAltri[1].b > now;
+  if (altri) for (int i = 0; i < 2; i++) { if (tAltri[i].b <= now) continue; float R = 53 - i * 7, q = clampf((float)((now - tAltri[i].a) / (tAltri[i].b - tAltri[i].a)), 0, 1); arco(160, 85, R, 1, 0, 7, .22f * e); arco(160, 85, R, 3, -PI2 / 4, -PI2 / 4 + PI2 * q * e, .7f, 4); }
+  else for (int i = 0; i < 3; i++) { float q = -TT * .5f + i * PI2 / 3; arco(160, 85, 52, 1.2f, q, q + 1.3f * e, .4f); }
+  if (ult > 0) arco(160, 85, 63 + fr * 26, 1.2f, 0, 7, (1 - fr) * .4f);
+  tempo(b, sizeof b, s); float sz = (s >= 3600 ? 23 : s >= 60 ? 36 : 52) * (altri ? .74f : 1); scritta(b, 160, 85 + sz * .35f, sz * (1 + ult * .1f), e, 1);
+  velo = e; linea(8, 85, 8 + 66 * e, 85, 1, .3f); linea(312, 85, 312 - 66 * e, 85, 1, .3f); nomeLato(*tNome ? tNome : "TIMER", 8, 78, .85f, 0); tempo(b, sizeof b, (int)((timerB - timerA) / 1000 + .5)); scritta(b, 8, 103, 16, .5f); if (!altri) { snprintf(b, sizeof b, "%d%%", (int)(p * 100)); scritta(b, 312, 78, 16, .85f, 2); return; }
+  for (int i = 0, k = 0; i < 2; i++) { if (tAltri[i].b <= now) continue; float y = k++ ? 103 : 60; nomeLato(*tAltri[i].n ? tAltri[i].n : "TIMER", 312, y, .85f, 2); tempo(b, sizeof b, (int)ceil((tAltri[i].b - now) / 1000)); scritta(b, 312, y + 18, 16, .5f, 2); }
 }
-static void vFine(float u) { float t = (float)((now - vDa) / 1000), l = .55f + .45f * cosf(t * 9); arco(160, 85, 63, 7, 0, 7, .5f + .5f * l, 12); for (int i = 0; i < 4; i++) { float q = fmodf(t * .8f + i * .25f, 1); arco(160, 85, 63 + q * 120, 1.6f, 0, 7, (1 - q) * .6f * u); } scritta("TEMPO", 160, 94, 26 * (1 + .04f * l), .55f + .45f * l, 1); }
+static void vFine(float u) { float t = (float)((now - vDa) / 1000), l = .55f + .45f * cosf(t * 9); arco(160, 85, 63, 7, 0, 7, .5f + .5f * l, 12); for (int i = 0; i < 4; i++) { float q = fmodf(t * .8f + i * .25f, 1); arco(160, 85, 63 + q * 120, 1.6f, 0, 7, (1 - q) * .6f * u); } const char *n = *tFine ? tFine : "TEMPO"; float g = larg(n, nullptr, 26), z = g > 104 ? 26 * 104 / g : 26; scritta(n, 160, 85 + z * .35f, z * (1 + .04f * l), .55f + .45f * l, 1); }
 static void vOra(float u) { // ore, minuti e la scala dei secondi
   char b[8]; float e = liscio(u), sf = ss + (float)(now - oraDa) / 1000; sf = fmodf(sf, 60); char o[8]; snprintf(o, sizeof o, "%d", hh < 0 ? 0 : hh); snprintf(b, sizeof b, "%02d", mm); float X = 160 + (larg(o, nullptr, 74) - larg(b, nullptr, 74)) / 2; scritta(o, X - 13, 98 + 12 * (1 - e), 74, e, 2); scritta(b, X + 13, 98 - 12 * (1 - e), 74, e, 0); float l = .35f + .65f * liscio(2 - fmodf(sf, 1) * 2); disco(X, 58, 3.2f, l * e, 7); disco(X, 84, 3.2f, l * e, 7);
   for (int i = 0; i <= 60; i++) { if (i > 60 * e) break; bool m = i % 5 == 0; linea(25 + i * 4.5f, 136 - (m ? 7 : 3), 25 + i * 4.5f, 138, 1.4f, i <= sf ? .95f : .25f); } float x = 25 + sf * 4.5f; linea(25, 144, 25 + (x - 25) * e, 144, 2, .8f, 6); disco(x, 144, 3, e, 10); velo = e; angolari(6, 8, 314, 162, 12, 1.2f, .35f);
@@ -859,7 +868,7 @@ void k3_tick(float dt) {
   if (offeso && now - offesoDa > 60000) { offeso = false; torto = 0; }
   if (now < manoFino && !viso.c) { viso.perso = now; viso.cercato = viso.triste = false; }
   if (!viso.c && viso.da >= 0 && !dorme) { double via = now - viso.perso; if (via > 5000 && !viso.cercato) { viso.cercato = true; faccia(CURIOSO, 5000); radarFino = now + 5000; muovi("cerca"); suona(rnd() < .5f ? "domanda" : "ehi domanda"); } if (via > 14000 && !viso.triste) { viso.triste = true; faccia(affetto > .35f ? TRISTE : ANNOIATO, 4000); suona(rnd() < .5f ? "triste" : "uffa"); } }
-  if (timerB && now >= timerB) { timerB = 0; sveglia(); msg("{\"t\":\"evento\",\"n\":\"timer\"}"); fineFino = now + 4200; occhiFino = 0; faccia(SORPRESO, 6500); suona("allarme allarme"); }
+  if (timerB && now >= timerB) { timerB = 0; sveglia(); msg("{\"t\":\"evento\",\"n\":\"timer\"}"); fineFino = now + 4200; occhiFino = 0; strcpy(tFine, tNome); faccia(SORPRESO, 6500); suona(*tSuono ? tSuono : "allarme allarme"); }
   if (!dorme && !timerB && !mic.voce && now - ultimo > cfg.sonno * 60000) addormenta(true);
   if (now > chiacchiera) { chiacchiera = now + (26 - cfg.chiac * 2.2f) * 1000 * (.6f + rnd() * .8f); if (cfg.chiac > 0 && !dorme && !parla && emo == NEUTRO && !mic.voce && !timerB && vista == V_OCCHI) { scena(offeso ? "_offeso" : "_noia", 0); } }
   // testa
