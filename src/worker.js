@@ -12,7 +12,7 @@ export default {
 };
 
 const GIORNI = 180, MINUTO = 60000;
-const CHIAVI = ['stile', 'eye', 'indole', 'timbro', 'reg', 'extra', 'mem', 'log', 'conta', 'giorno', 'dalle', 'tMin', 'fine', 'dur', 'cuore'];
+const CHIAVI = ['stile', 'eye', 'indole', 'timbro', 'reg', 'extra', 'mem', 'log', 'conta', 'giorno', 'dalle', 'tMin', 'fine', 'dur', 'cuore', 'audio'];
 const enc = new TextEncoder();
 const si = (o = {}, h = {}) => Response.json(o, { headers: { 'cache-control': 'no-store', ...h } });
 const no = (stato, errore) => Response.json({ errore }, { status: stato, headers: { 'cache-control': 'no-store' } });
@@ -37,6 +37,7 @@ export class Casa extends DurableObject {
       CREATE TABLE IF NOT EXISTS dati (k TEXT PRIMARY KEY, v TEXT);
       CREATE TABLE IF NOT EXISTS diario (id TEXT PRIMARY KEY, q INTEGER, o TEXT, t TEXT, m REAL);
       CREATE INDEX IF NOT EXISTS diario_q ON diario (q);`);
+    if (!this.sql.exec('PRAGMA table_info(diario)').toArray().some((c) => c.name === 'p')) this.sql.exec('ALTER TABLE diario ADD COLUMN p TEXT'); // le parole dette, per riascoltarle
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
@@ -107,13 +108,13 @@ export class Casa extends DurableObject {
   // ---- dati dell'app: una riga per voce, così due dispositivi non si cancellano a vicenda
   leggi() {
     const dati = {}; for (const r of this.sql.exec('SELECT k, v FROM dati')) dati[r.k] = JSON.parse(r.v);
-    return { dati, dia: this.sql.exec('SELECT id, q, o, t, m FROM diario ORDER BY q DESC LIMIT 200').toArray(), chi: this.chi() };
+    return { dati, dia: this.sql.exec('SELECT id, q, o, t, m, p FROM diario ORDER BY q DESC LIMIT 200').toArray().map((d) => ({ ...d, p: d.p ? JSON.parse(d.p) : undefined })), chi: this.chi() };
   }
   async scrivi(req) {
     const b = await corpo(req);
     this.ctx.storage.transactionSync(() => {
       for (const [k, v] of Object.entries(b.dati || {})) if (CHIAVI.includes(k)) this.sql.exec('INSERT INTO dati VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', k, JSON.stringify(v ?? null));
-      for (const d of (Array.isArray(b.dia) ? b.dia : []).slice(0, 200)) if (d && Number.isFinite(d.q)) this.sql.exec('INSERT OR IGNORE INTO diario VALUES (?, ?, ?, ?, ?)', String(d.id).slice(0, 40), d.q, String(d.o).slice(0, 5), String(d.t).slice(0, 400), Number(d.m) || 0);
+      for (const d of (Array.isArray(b.dia) ? b.dia : []).slice(0, 200)) if (d?.via) this.sql.exec('DELETE FROM diario WHERE id = ?', String(d.id)); else if (d && Number.isFinite(d.q)) this.sql.exec('INSERT OR IGNORE INTO diario (id, q, o, t, m, p) VALUES (?, ?, ?, ?, ?, ?)', String(d.id).slice(0, 40), d.q, String(d.o).slice(0, 5), String(d.t).slice(0, 400), Number(d.m) || 0, Array.isArray(d.p) ? JSON.stringify(d.p.slice(0, 12).map((x) => String(x).slice(0, 16))) : null);
       this.sql.exec('DELETE FROM diario WHERE q < ?', Date.now() - 366 * 864e5);
     });
     this.spargi('app', JSON.stringify({ t: 'cambiato', da: String(b.da || '').slice(0, 40) })); return si();

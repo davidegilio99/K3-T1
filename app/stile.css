@@ -9,7 +9,8 @@ html,body{margin:0;height:var(--alto,100vh);background:#0a1c42;overscroll-behavi
 #margini{position:absolute;top:0;left:0;visibility:hidden;pointer-events:none;width:0;height:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 .scena{position:absolute;inset:0;overflow:hidden;background:linear-gradient(transparent 1px,rgba(3,8,21,.38) 1px,rgba(3,8,21,.38) 2px,transparent 2px) 0 0/100% 4px,radial-gradient(130% 80% at 50% 42%,transparent 55%,rgba(2,5,14,.6)),radial-gradient(120% 70% at 50% 32%,#12326e 0%,#0a1c42 50%,#050d20 100%)}
 .telo{position:absolute;top:0;width:390px;transform-origin:0 0}
-.pieno{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:#05070c;cursor:pointer}
+.pieno{position:absolute;inset:0;background:#05070c;cursor:pointer;touch-action:none;-webkit-user-select:none;user-select:none}
+.pienoX{position:absolute;left:50%;margin-left:-24px;bottom:10px;width:48px;height:48px;border:0;border-radius:50%;padding:11px;background:rgba(7,19,44,.75);color:#9cc4ff;cursor:pointer}
 .pieno canvas{position:absolute;left:50%;top:50%}
 .k3 .fd{-webkit-appearance:none;appearance:none;-webkit-user-select:text}
 .k3 button,.k3 svg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}

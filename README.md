@@ -51,5 +51,7 @@ Passano i messaggi JSON di `firmware/k3.h` e `k3_cmd`, al massimo 4 KB l'uno. Qu
 
 ## Da sapere
 - Il timer vive nell'app: a schermo spento il tempo continua, ma non suona finché non la riapri.
-- Le cose insegnate in Memoria sono salvate, ma K3 non le esegue ancora: serviranno al Mac.
+- Le lezioni scritte come «Quando dico luna, balla» funzionano già in Parla. Le altre restano salvate e serviranno al Mac.
+- La voce parte dal primo tocco (lo impone l'iPhone) e si sente anche in silenzioso da iOS 17 in poi. Si cambia in Impostazioni, Carattere.
+- Ogni parola si può modificare toccandola in Suoni; quelle originali si possono sempre ripristinare.
 - Font Oxanium e Saira Semi Condensed, licenza SIL Open Font License 1.1.
