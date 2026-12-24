@@ -1,0 +1,19 @@
+{
+  "name": "k3-t1",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "App di K3-T1, il droide da scrivania",
+  "scripts": {
+    "costruisci": "node strumenti/costruisci.mjs",
+    "dev": "node strumenti/costruisci.mjs && wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@fontsource/oxanium": "^5.3.1",
+    "@fontsource/saira-semi-condensed": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "preact": "^10.29.8",
+    "wrangler": "^4.177.0"
+  }
+}

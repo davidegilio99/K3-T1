@@ -1,0 +1,17 @@
+{
+  // Il nome diventa l'indirizzo: k3-t1.<tuo-account>.workers.dev
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "k3-t1",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Il database: si crea da solo al primo deploy, non c'è niente da configurare
+  "durable_objects": { "bindings": [{ "name": "CASA", "class_name": "Casa" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Casa"] }],
+  "observability": { "enabled": true }
+}
