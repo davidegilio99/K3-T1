@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { nuoveChiavi, spingi } from './avvisi.js';
 import { occorrenze, attuale, piuGiorni } from '../app/tempo.js';
 import { APP, mattino, consiglio, meteo, qui, giornoK, daLocale } from './fonti.js';
-import { pensa, trascrivi, usa } from './cervello.js';
+import { pensa, trascrivi, aggiusta, usa } from './cervello.js';
 
 export default {
   async fetch(req, env) {
@@ -147,14 +147,14 @@ export class Casa extends DurableObject {
   async cervello(req, via) {
     const u = this.utente(), a = (req.headers.get('authorization') || '').replace(/^Bearer /, ''), droide = !!(a && u && uguali(a, u.chiave)); if (!droide && !(await this.dentro(req))) return no(401, 'Devi entrare');
     const ora = Date.now(); this.freno = (this.freno || []).filter((q) => q > ora - MINUTO); if (this.freno.length >= 20) return no(429, 'Un momento: troppe domande insieme'); this.freno.push(ora);
-    let frase, animo = [], storia = []; const daDati = () => this.dato('log', []).slice(-6).map((x) => ({ io: x?.io, t: x?.t }));
+    let frase, voce = via === 'ascolta', vocab = [], animo = [], storia = []; const daDati = () => this.dato('log', []).slice(-6).map((x) => ({ io: x?.io, t: x?.t }));
     if (via === 'ascolta') {
       const b = await req.arrayBuffer(); if (b.byteLength < 1000 || b.byteLength > 3000000) return no(400, 'Registrazione non valida'); if (!this.env.AI) return no(503, 'Il cervello non è ancora acceso');
-      try { frase = await trascrivi(this.env.AI, b); } catch (e) { console.error('Voce', e?.message); return no(503, 'Adesso non riesco a capire la voce: scrivimi'); }
+      try { vocab = await this.vocabolario(); frase = await trascrivi(this.env.AI, b, vocab); this.note ??= new Set(await this.elenco('it')); frase = aggiusta(frase, vocab, this.note); } catch (e) { console.error('Voce', e?.message); return no(503, 'Adesso non riesco a capire la voce: scrivimi'); }
       if (!frase || new URL(req.url).searchParams.has('solo')) return si({ frase }); storia = daDati();
-    } else { const b = await corpo(req); frase = String(b.testo || '').replace(/\s+/g, ' ').trim().slice(0, 500); if (!frase) return no(400, 'Non hai scritto niente'); animo = Array.isArray(b.animo) ? b.animo : []; storia = Array.isArray(b.storia) ? b.storia.filter((x) => x && typeof x === 'object') : daDati(); }
+    } else { const b = await corpo(req); frase = String(b.testo || '').replace(/\s+/g, ' ').trim().slice(0, 500); if (!frase) return no(400, 'Non hai scritto niente'); if (b.voce) { voce = true; vocab = await this.vocabolario(); } animo = Array.isArray(b.animo) ? b.animo : []; storia = Array.isArray(b.storia) ? b.storia.filter((x) => x && typeof x === 'object') : daDati(); }
     const num = (v, d) => Number.isFinite(+v) && v != null ? Math.max(-1, Math.min(1, +v)) : d, cambi = {};
-    const r = await pensa(this.contesto({ ai: this.env.AI, animo: [num(animo[0], .3), num(animo[1], .6), num(animo[2], .3), !!animo[3]], metti: (k, v) => { this.salva(k, v); cambi[k] = v; } }), frase, storia);
+    const r = await pensa(this.contesto({ ai: this.env.AI, voce, vocab, animo: [num(animo[0], .3), num(animo[1], .6), num(animo[2], .3), !!animo[3]], metti: (k, v) => { this.salva(k, v); cambi[k] = v; } }), frase, storia);
     if (cambi.timers || cambi.prom) await this.sveglia();
     if (Object.keys(cambi).length) this.spargi('app', JSON.stringify({ t: 'cambiato', da: 'cervello' }));
     if (droide) { // l'app non ha visto la domanda: resta nella conversazione
@@ -163,6 +163,10 @@ export class Casa extends DurableObject {
   }
   contesto(altro) { // tutto quello che gli strumenti possono usare
     return { ora: Date.now(), tz: this.fuso(), chi: () => this.chi(), spargi: (...x) => this.spargi(...x), collegata: (k) => !!this.legame(k), datiApp: (k) => this.datiApp(k), dato: (k, d) => this.dato(k, d), metti: (k, v) => this.salva(k, v), scriviApp: (k, f) => this.scriviApp(k, f), annulla: () => this.annulla(), mattino: () => this.mattino(), elenco: (l) => this.elenco(l), detti: [], frase: '', ...altro };
+  }
+  async vocabolario() { // nomi e parole tue, per capire meglio la voce
+    if (!this.voc || Date.now() - this.voc.q > 10 * MINUTO) { const P = await this.leggiApp('parvis'); this.voc = { q: Date.now(), l: (P?.cats || []).map((x) => x.name) }; }
+    return [...new Set(['sfizi', 'Parvis', 'servizio', 'iniziativa', 'promemoria', ...this.voc.l, ...this.dato('uscite', []).map((x) => x.n), ...(this.dato('scontro', {}).l || []).map((x) => x.n), ...this.dato('uso', []).filter((u) => u[0] === 'timer' && u[2]).map((u) => u[2].split('|')[0]), ...Object.keys(this.dato('spesa', { s: {} }).s || {}).slice(0, 15)].map((x) => String(x || '').trim()).filter(Boolean))];
   }
   async elenco(l) { this.parole ??= {}; if (!this.parole[l]) { const r = await this.env.ASSETS.fetch('https://k3/rime/' + (l === 'en' ? 'en' : 'it') + '.txt'); if (!r.ok) throw Error('rime'); this.parole[l] = (await r.text()).split('\n'); } return this.parole[l]; }
   async leggiApp(k) { try { return this.legame(k) ? await this.datiApp(k) : null; } catch (e) { console.warn('App', k, e?.message); return null; } }

@@ -73,7 +73,7 @@ const char *k3_msg(void) { if (qa == qb) return ""; const char *s = coda[qa]; qa
 // una frase diventa una lista di punti (tempo, altezza) divisi in tratti; k3_audio la suona
 struct Punto { float t, p; }; struct Tratto { int a, n; };
 static Punto PT[640]; static Tratto TR[200]; static int nP = 0, nT = 0;
-static double vt = 0; static int vi = 0; static bool parla = false; static float fraseLen = 0, vSemi = 0, vVel = 1, livOut = 0;
+static double vt = 0; static int vi = 0; static bool parla = false, orecchie = false; static double orecchieFino = 0; static float fraseLen = 0, vSemi = 0, vVel = 1, livOut = 0;
 static double fineParla = -9999;
 static void tratto() { if (nT < 200) TR[nT++] = {nP, 0}; }
 static void punto(float t, float p) { if (nP < 640 && nT) { PT[nP++] = {t, p}; TR[nT - 1].n++; } }
@@ -120,7 +120,8 @@ static void fraseInizio() { nP = nT = 0; fraseT = 0; }
 static void fraseVia() {
   vt = -30; vi = 0; parla = nT > 0; fraseLen = fraseT; vSemi = cfg.tono + EMO[emo].h + (rnd() - .5f) * 1.6f; vVel = cfg.vel * EMO[emo].v * (.95f + rnd() * .1f);
 }
-static void suona(const char *ids) { // parole separate da spazi; ~3 = borbottio di tre sillabe, ^5 = motivetto di cinque note
+static void suona(const char *ids) { if (orecchie) return; // mentre ti ascolta non fa nessun suono
+  // parole separate da spazi; ~3 = borbottio di tre sillabe, ^5 = motivetto di cinque note
   fraseInizio(); char b[160]; snprintf(b, sizeof b, "%s", ids); char out[200] = "{\"t\":\"suono\",\"frase\":["; bool primo = true;
   for (char *w = strtok(b, " "); w; w = strtok(nullptr, " ")) {
     int i = parId(w);
@@ -319,6 +320,7 @@ void k3_viso(int c, float g, float a, float s, float piega) {
 }
 void k3_mic(float l) {
   // ascolta: distingue un botto da una voce, segue il ritmo delle sillabe
+  if (orecchie) { mic.vero = true; mic.voce = true; mic.prec = l; mic.liv = mix(mic.liv, l, l > mic.liv ? .6f : .25f); mic.sotto = 0; return; } // sta ascoltando te: segue il volume e basta, anche nelle pause
   mic.vero = true; double zitto = now - fineParla; if (parla || zitto < 350) { mic.voce = false; mic.sopra = 0; mic.prec = l; return; }
   float salto = l - mic.prec; mic.prec = l; mic.liv = mix(mic.liv, l, l > mic.liv ? .6f : .25f);
   mic.fondo = mix(mic.fondo, l, l < mic.fondo ? .1f : .002f); float soglia = mic.fondo * 1.8f + .05f;
@@ -379,7 +381,7 @@ void k3_cmd(const char *j) {
   else if (!strcmp(t, "avvio")) { sveglia(); faccia(NEUTRO, 0); vista = V_AVVIO; vu = 1; vDa = now; avvioFino = now + 2700; suona("acceso ciao"); }
   else if (!strcmp(t, "ferma")) { nM = 0; tieniFino = 0; parla = false; testoFino = oraFino = pensaFino = radarFino = luceFino = schedaFino = 0; }
   else if (!strcmp(t, "dormi")) addormenta(numr(j, "suono", 0) > 0);
-  else if (!strcmp(t, "ascolta")) { bool su = numr(j, "on", 0) > 0; if (su) { sveglia(); mic.voce = true; mic.vero = false; occhiFino = 0; faccia(CURIOSO, 0); } else { mic.voce = false; emoFino = now + 1; } mic.liv = su ? .5f : 0; }
+  else if (!strcmp(t, "ascolta")) { bool su = numr(j, "on", 0) > 0; orecchie = su; mic.sopra = 0; scenaFerma(); if (su) { sveglia(); parla = false; orecchieFino = now + 40000; mic.voce = true; mic.vero = false; occhiFino = 0; testoFino = schedaFino = oraFino = radarFino = luceFino = 0; faccia(CURIOSO, 0); } else { mic.voce = false; emoFino = now + 1; chiacchiera = fmax(chiacchiera, now + 8000); } mic.liv = su ? .5f : 0; }
   else if (!strcmp(t, "animo")) { // tono delle parole sentite: v da -1 (cattivo) a 1 (gentile). Se è offeso, o fa pace, risponde lui
     float v = clampf(numr(j, "v", 0), -1, 1); bool era = offeso; umore = clampf(umore + v * .25f, -1, 1); affetto = clampf(affetto + v * .05f, 0, 1); ultimo = now;
     if (v > 0) torto = fmaxf(0, torto - v * (era ? .6f : .4f)); else torto -= v * .7f;
@@ -925,8 +927,9 @@ void k3_tick(float dt) {
   { bool notte = hh >= 0 && (hh >= 23 || hh < 7); float meta = notte ? .35f : .65f; energia = dorme ? fminf(1, energia + s / 60) : mix(energia, meta, 1 - expf(-s / 180)); }
   if (offeso && now - offesoDa > 60000) { offeso = false; torto = 0; }
   if (now < manoFino && !viso.c) { viso.perso = now; viso.cercato = viso.triste = false; }
-  if (!viso.c && viso.da >= 0 && !dorme) { double via = now - viso.perso; if (via > 5000 && !viso.cercato) { viso.cercato = true; faccia(CURIOSO, 5000); radarFino = now + 5000; muovi("cerca"); suona(rnd() < .5f ? "domanda" : "ehi domanda"); } if (via > 14000 && !viso.triste) { viso.triste = true; faccia(affetto > .35f ? TRISTE : ANNOIATO, 4000); suona(rnd() < .5f ? "triste" : "uffa"); } }
-  if (timerB && now >= timerB) { timerB = 0; sveglia(); msg("{\"t\":\"evento\",\"n\":\"timer\"}"); fineFino = now + 4200; occhiFino = 0; strcpy(tFine, tNome); faccia(SORPRESO, 6500); suona(*tSuono ? tSuono : "allarme allarme"); }
+  if (!viso.c && viso.da >= 0 && !dorme && !orecchie) { double via = now - viso.perso; if (via > 5000 && !viso.cercato) { viso.cercato = true; faccia(CURIOSO, 5000); radarFino = now + 5000; muovi("cerca"); suona(rnd() < .5f ? "domanda" : "ehi domanda"); } if (via > 14000 && !viso.triste) { viso.triste = true; faccia(affetto > .35f ? TRISTE : ANNOIATO, 4000); suona(rnd() < .5f ? "triste" : "uffa"); } }
+  if (orecchie) { ultimo = now; if (now > orecchieFino) { orecchie = false; mic.voce = false; emoFino = now + 1; } } // se nessuno dice che hai finito, dopo un po' smette da solo
+  if (timerB && now >= timerB && !orecchie) { timerB = 0; sveglia(); msg("{\"t\":\"evento\",\"n\":\"timer\"}"); fineFino = now + 4200; occhiFino = 0; strcpy(tFine, tNome); faccia(SORPRESO, 6500); suona(*tSuono ? tSuono : "allarme allarme"); }
   if (!dorme && !timerB && !mic.voce && now - ultimo > cfg.sonno * 60000) addormenta(true);
   if (now > chiacchiera) { chiacchiera = now + (26 - cfg.chiac * 2.2f) * 1000 * (.6f + rnd() * .8f); if (cfg.chiac > 0 && !dorme && !parla && emo == NEUTRO && !mic.voce && !timerB && vista == V_OCCHI) { scena(offeso ? "_offeso" : "_noia", 0); } }
   // testa

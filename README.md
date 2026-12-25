@@ -68,6 +68,8 @@ Da solo parla due volte al giorno al massimo: riassunto del mattino (ora in Stru
 
 Scheda sullo schermo: `{"t":"scheda","tipo":"anello|conto|barre|lista|meteo|numero|mattino|dado","tit":..,"val":..,"sub":..,"a":..,"b":..,"p":0-1,"n":giorni, codice meteo o facce del dado,"tono":"bene|attento|male","v":"nome|valore|0-1;...","ms":..}`
 
+Ascolto: `{"t":"ascolta","on":true}` appena comincia la registrazione zittisce K3 (niente suoni, risposte spontanee o sveglie dei timer, che aspettano la fine); `{"t":"ascolta","on":false}` quando finisce. Senza il secondo si sblocca da solo dopo 40 secondi. Vale anche per il droide vero.
+
 ## Collegare K3 e il Mac (quando arrivano i pezzi)
 WebSocket verso `wss://<indirizzo>/api/filo`, con le intestazioni:
 - `Authorization: Bearer <chiave>` (la trovi in Impostazioni, Rete)
