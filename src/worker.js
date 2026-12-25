@@ -2,19 +2,22 @@
 import { DurableObject } from 'cloudflare:workers';
 import { nuoveChiavi, spingi } from './avvisi.js';
 import { occorrenze } from '../app/tempo.js';
+import { APP } from './fonti.js';
+import { pensa, trascrivi } from './cervello.js';
 
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
     if (!u.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
-    // le richieste che cambiano qualcosa devono partire dall'app stessa
-    if (req.method !== 'GET' && req.headers.get('origin') !== u.origin) return no(403, 'Richiesta non valida');
+    // le richieste che cambiano qualcosa devono partire dall'app stessa; il droide parla solo con il cervello, con la sua chiave
+    const droide = /^\/api\/(cervello|ascolta)$/.test(u.pathname) && /^Bearer /.test(req.headers.get('authorization') || '');
+    if (req.method !== 'GET' && !droide && req.headers.get('origin') !== u.origin) return no(403, 'Richiesta non valida');
     return env.CASA.getByName('casa').fetch(req);
   },
 };
 
 const GIORNI = 180, MINUTO = 60000;
-const CHIAVI = ['stile', 'eye', 'indole', 'timbro', 'reg', 'extra', 'mem', 'log', 'conta', 'giorno', 'dalle', 'tMin', 'fine', 'dur', 'cuore', 'audio', 'fuso', 'timers', 'spesa', 'prom', 'idee', 'uso', 'carte', 'luogo', 'avvisi', 'fuoco', 'cMin'];
+const CHIAVI = ['stile', 'eye', 'indole', 'timbro', 'reg', 'extra', 'mem', 'log', 'conta', 'giorno', 'dalle', 'tMin', 'fine', 'dur', 'cuore', 'audio', 'fuso', 'timers', 'spesa', 'prom', 'idee', 'uso', 'carte', 'luogo', 'avvisi', 'fuoco', 'cMin', 'uscite'];
 const SUONI = { timer: ['allarme', 'allarme'], prom: ['ehi', 'guarda'], chiama: ['ehi', 'ehi'], campanello: ['pericolo', 'ehi'], mac: ['fatto', 'ecco'] }, TITOLI = { chiama: 'Qualcuno ti chiama', campanello: 'Campanello', mac: 'Il Mac ha finito' };
 const enc = new TextEncoder();
 const si = (o = {}, h = {}) => Response.json(o, { headers: { 'cache-control': 'no-store', ...h } });
@@ -57,6 +60,7 @@ export class Casa extends DurableObject {
       if (m === 'POST crea') return await this.crea(req);
       if (m === 'POST entra') return await this.entra(req);
       if (m === 'GET filo') return await this.filo(req);
+      if (m === 'POST cervello' || m === 'POST ascolta') return await this.cervello(req, via);
       const token = await this.dentro(req);
       if (!token) return no(401, 'Devi entrare');
       if (m === 'POST esci') { this.sql.exec('DELETE FROM sessioni WHERE token = ?', token); return si({}, { 'set-cookie': biscotto('', 0) }); }
@@ -65,6 +69,9 @@ export class Casa extends DurableObject {
       if (m === 'GET chiave') return si({ chiave: this.utente().chiave });
       if (m === 'POST password') return await this.cambia(req, token);
       const voce = /^voce\/([a-z0-9]{4,24})$/.exec(via); if (voce) return await this.voce(req, voce[1]);
+      if (m === 'GET app') return si({ app: this.legami() });
+      if (m === 'POST app') return await this.collega(req);
+      if (m === 'DELETE app') { this.sql.exec('DELETE FROM segreti WHERE k = ?', 'app-' + String((await corpo(req)).app)); return si({ app: this.legami() }); }
       if (m === 'GET push') return si({ chiave: (await this.chiavi()).pub });
       if (m === 'POST push') return await this.iscrivi(req);
       if (m === 'DELETE push') { this.sql.exec('DELETE FROM telefoni WHERE endpoint = ?', String((await corpo(req)).endpoint)); return si(); }
@@ -134,6 +141,38 @@ export class Casa extends DurableObject {
   }
   dato(k, altro) { const r = this.uno('SELECT v FROM dati WHERE k = ?', k); return (r && JSON.parse(r.v)) ?? altro; }
   fuso() { const f = this.dato('fuso'); try { new Intl.DateTimeFormat('it', { timeZone: f }); return f || 'Europe/Rome'; } catch { return 'Europe/Rome'; } }
+
+  // ---- il cervello: dalla frase (o dalla voce) alla risposta, vedi cervello.js
+  async cervello(req, via) {
+    const u = this.utente(), a = (req.headers.get('authorization') || '').replace(/^Bearer /, ''), droide = !!(a && u && uguali(a, u.chiave)); if (!droide && !(await this.dentro(req))) return no(401, 'Devi entrare');
+    const ora = Date.now(); this.freno = (this.freno || []).filter((q) => q > ora - MINUTO); if (this.freno.length >= 20) return no(429, 'Un momento: troppe domande insieme'); this.freno.push(ora);
+    let frase, animo = [], storia = []; const daDati = () => this.dato('log', []).slice(-6).map((x) => ({ io: x?.io, t: x?.t }));
+    if (via === 'ascolta') {
+      const b = await req.arrayBuffer(); if (b.byteLength < 1000 || b.byteLength > 3000000) return no(400, 'Registrazione non valida'); if (!this.env.AI) return no(503, 'Il cervello non è ancora acceso');
+      try { frase = await trascrivi(this.env.AI, b); } catch (e) { console.error('Voce', e?.message); return no(503, 'Adesso non riesco a capire la voce: scrivimi'); }
+      if (!frase || new URL(req.url).searchParams.has('solo')) return si({ frase }); storia = daDati();
+    } else { const b = await corpo(req); frase = String(b.testo || '').replace(/\s+/g, ' ').trim().slice(0, 500); if (!frase) return no(400, 'Non hai scritto niente'); animo = Array.isArray(b.animo) ? b.animo : []; storia = Array.isArray(b.storia) ? b.storia.filter((x) => x && typeof x === 'object') : daDati(); }
+    const num = (v, d) => Number.isFinite(+v) && v != null ? Math.max(-1, Math.min(1, +v)) : d, cambi = {}, self = this;
+    const r = await pensa({ ai: this.env.AI, ora, tz: this.fuso(), animo: [num(animo[0], .3), num(animo[1], .6), num(animo[2], .3), !!animo[3]], chi: () => this.chi(), spargi: (...x) => this.spargi(...x), collegata: (k) => !!this.legame(k), datiApp: (k) => this.datiApp(k),
+      dato: (k, d) => this.dato(k, d), metti: (k, v) => { self.salva(k, v); cambi[k] = v; } }, frase, storia);
+    if (cambi.timers || cambi.prom) await this.sveglia();
+    if (Object.keys(cambi).length) this.spargi('app', JSON.stringify({ t: 'cambiato', da: 'cervello' }));
+    if (droide) { // l'app non ha visto la domanda: resta nella conversazione
+      this.salva('log', [...this.dato('log', []), { io: frase, p: r.frase, t: r.testo, e: r.emo }].slice(-30)); this.spargi('app', JSON.stringify({ t: 'cambiato', da: 'cervello' })); }
+    return si({ domanda: frase, ...r, dati: cambi });
+  }
+  salva(k, v) { if (CHIAVI.includes(k)) this.sql.exec('INSERT INTO dati VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', k, JSON.stringify(v ?? null)); }
+
+  // ---- le altre app: si collegano una volta con le loro credenziali, K3 tiene solo il numero dell'account e legge
+  legame(k) { const r = Object.hasOwn(APP, k) && this.uno('SELECT v FROM segreti WHERE k = ?', 'app-' + k); return r ? JSON.parse(r.v) : null; }
+  legami() { return Object.keys(APP).map((k) => ({ k, n: APP[k].n, email: this.legame(k)?.email || '', c: !!this.env[APP[k].db] })); }
+  async collega(req) {
+    const ip = this.frena(req), b = await corpo(req), k = String(b.app || ''), email = String(b.email || '').trim().toLowerCase(), A = Object.hasOwn(APP, k) && APP[k]; if (!A || !this.env[A.db]) return no(404, 'App non disponibile');
+    const u = await this.env[A.db].prepare('SELECT id, email, hash, salt FROM users WHERE email = ?').bind(email).first(), p = await cifra(String(b.password || '').slice(0, 200), u?.salt ?? 'nessuno');
+    if (!u || !uguali(p, u.hash)) return no(403, 'Email o password di ' + A.n + ' non corrette');
+    this.sql.exec('INSERT OR REPLACE INTO segreti VALUES (?, ?)', 'app-' + k, JSON.stringify({ id: u.id, email })); this.sql.exec('DELETE FROM tentativi WHERE ip = ?', ip); return si({ app: this.legami() });
+  }
+  async datiApp(k) { const L = this.legame(k), r = L && await this.env[APP[k].db].prepare('SELECT json FROM data WHERE user_id = ?').bind(L.id).first(); return r ? JSON.parse(r.json) : null; }
 
   // ---- registrazioni delle idee
   async voce(req, id) {

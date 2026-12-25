@@ -39,3 +39,4 @@ html,body{margin:0;height:var(--alto,100vh);background:#0a1c42;overscroll-behavi
 .k3 .ban{border-color:#e9a04b;box-shadow:0 10px 30px rgba(2,5,14,.75);animation:k3giu .28s cubic-bezier(.25,.8,.3,1)}@keyframes k3giu{from{opacity:0;transform:translateY(-14px)}}
 .k3 .carte>*{animation:k3entra .34s ease-out}@keyframes k3entra{from{opacity:0;transform:translateY(8px)}}
 @media (prefers-reduced-motion:reduce){.k3 .ban,.k3 .carte>*{animation:none}}
+.k3 .pensa::after{content:"…";animation:k3punti 1.2s steps(3) infinite}@keyframes k3punti{0%{opacity:.2}50%{opacity:1}}

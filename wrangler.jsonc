@@ -13,5 +13,12 @@
   // Il database: si crea da solo al primo deploy, non c'è niente da configurare
   "durable_objects": { "bindings": [{ "name": "CASA", "class_name": "Casa" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Casa"] }],
+  // Il cervello: modelli di Workers AI, 10.000 Neuroni gratis al giorno
+  "ai": { "binding": "AI" },
+  // Le altre app: K3 legge soltanto, e solo dopo che le hai collegate con email e password
+  "d1_databases": [
+    { "binding": "PARVIS", "database_name": "parvis-db", "database_id": "c4ee4c6f-6e15-48f7-aac4-bb1486dbdd3b" },
+    { "binding": "SERVIZIO", "database_name": "ministry-db", "database_id": "5a484025-04cd-441d-9998-88c1536efb48" }
+  ],
   "observability": { "enabled": true }
 }

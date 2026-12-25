@@ -49,3 +49,18 @@ export function capisci(testo, ora = Date.now(), noti = []) {
   if ((m = /\bconcentra|\bpomodoro\b(?!i)/.exec(s)) && !/compr/.test(s)) { const n = /(\d+)/.exec(s); return { k: 'conc', m: n ? Math.min(120, Math.max(5, +n[1])) : 25 }; }
   return timer(s, [...NOTI, ...noti.map((x) => x.toLowerCase())]);
 }
+
+// Domande sulle altre app che il cervello risolve senza IA: subito, e senza consumare la quota. Restituisce [strumento, richiesta]
+export function diretto(frase) {
+  const q = ' ' + frase.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ', h = (re) => re.test(q); if (q.trim().split(' ').length > 16 || h(/ (perche|consigli\w*|secondo te|spiega\w*|confronta|e se|segna|ricorda\w*|aggiungi|esce il|uscira il) /)) return null;
+  const scorso = h(/ scorso | precedente /) ? 'scorso' : 'corrente';
+  if (h(/ sfizi | sfizio /)) return ['bilancio', { cosa: 'sfizi', mese: scorso }];
+  if (h(/ servizio | ministero /) && h(/ (come|quant\w+|ore|mese|messo|messa|manca\w*|anno|settimana|punto) /)) return ['servizio', { cosa: h(/ anno /) ? 'anno' : h(/ settimana | ultimi giorni /) ? 'settimana' : 'mese' }];
+  if (h(/ (quando|quanti|quanto|manca\w*) /) && h(/ (uscita|esce|pezzo|singolo|brano|album|canzone) /) && h(/ (prossim\w+|mio|mia|nuov\w+) /)) return ['uscite', { azione: 'prossima' }];
+  if (h(/ stipendio /) && h(/ (quando|quanto|quanti|manca\w*|arriva) /)) return ['bilancio', { cosa: 'stipendio' }];
+  if (h(/ buoni pasto | buono pasto /)) return ['bilancio', { cosa: 'buoni' }];
+  if (h(/ (bilancio|budget) /)) return ['bilancio', { cosa: h(/ rest\w+ | rimane | rimangono /) ? 'sfizi' : 'riepilogo', mese: scorso }];
+  if (h(/ quanto ho speso (questo mese |il mese scorso |lo scorso mese )?$/)) return ['bilancio', { cosa: 'spese', mese: scorso }];
+  if (h(/ ultime spese /)) return ['bilancio', { cosa: 'ultime' }];
+  return null;
+}

@@ -2,6 +2,7 @@
 import { h, render, Component } from 'preact';
 import schermate from './schermate.gen.js';
 import { MIEI, inizio as INIZIO, metodi, valoriStrumenti } from './strumenti.js';
+import { iniziale as PENSIERO, pensiero, valoriPensiero, daPensare } from './pensiero.js';
 
 const EMO = { neutro: { n: 'Neutro', f: 'È tranquillo.' }, felice: { n: 'Felice', f: 'È felice.' }, curioso: { n: 'Curioso', f: 'È curioso.' }, triste: { n: 'Triste', f: 'È triste.' }, arrabbiato: { n: 'Arrabbiato', f: 'È arrabbiato.' }, sorpreso: { n: 'Sorpreso', f: 'È sorpreso.' }, assonnato: { n: 'Assonnato', f: 'Ha sonno.' }, pensieroso: { n: 'Pensieroso', f: 'Sta pensando.' }, confuso: { n: 'Confuso', f: 'È confuso.' }, innamorato: { n: 'Innamorato', f: 'Ti vuole bene.' }, furbo: { n: 'Furbo', f: 'Fa il furbo.' }, entusiasta: { n: 'Entusiasta', f: 'È entusiasta.' }, spaventato: { n: 'Spaventato', f: 'Ha paura.' }, stordito: { n: 'Stordito', f: 'Gli gira la testa.' }, annoiato: { n: 'Annoiato', f: 'Si annoia.' }, commosso: { n: 'Commosso', f: 'È commosso.' }, offeso: { n: 'Offeso', f: 'È offeso.' }, divertito: { n: 'Divertito', f: 'Si diverte.' } };
 const PROPRI = ['plancia', 'campo', 'onda', 'sfera']; // hanno colori loro
@@ -17,7 +18,7 @@ const sfoltisci = (a, tol) => { if (a.length < 3) return a; const [p, z] = [a[0]
 const compatta = (l) => { let c = testoDi(l); for (let tol = 1; c.length > 195 && tol < 60; tol *= 1.4) c = testoDi(l.map((a) => sfoltisci(a, tol))); while (c.length > 195) { l = l.slice(0, -1); c = testoDi(l.map((a) => sfoltisci(a, 60))); } return c; };
 // «Quando dico luna, balla»: se la lezione è scritta così, K3 la esegue già
 const regolaDi = (x) => { const m = /^\s*quando\s+(?:ti\s+)?(?:dico|scrivo)\s+[“"«']?(.+?)[”"»']?\s*[,:]\s*(.+)$/i.exec(x); return m && { se: m[1].toLowerCase().trim(), fa: m[2].trim() }; };
-const SOTTO = { diario: 'k3', umore: 'k3', detto: 'k3', insieme: 'k3', davanti: 'k3', carte: 'k3', disegna: 'suoni' }, FUNZIONI = ['timer', 'spesa', 'prom', 'idee', 'conc', 'momento', 'chiama', 'avvisi']; // le pagine dedicate e la scheda da cui dipendono
+const SOTTO = { diario: 'k3', umore: 'k3', detto: 'k3', insieme: 'k3', davanti: 'k3', carte: 'k3', disegna: 'suoni' }, FUNZIONI = ['timer', 'spesa', 'prom', 'idee', 'conc', 'momento', 'chiama', 'avvisi', 'app']; // le pagine dedicate e la scheda da cui dipendono
 const fermo = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BLU = '#eff6ff', LUCE = '0 0 3px 1px #9ccfff, 0 0 9px 2px #2e8bff', ANELLO = 'inset 0 0 0 2px #b3d1ff', FILO = 'inset 0 0 0 1px #27529e', NO = 'none';
 const oggi = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }, giornoDi = (q) => { const d = new Date(q); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
@@ -39,7 +40,7 @@ const misura = () => {
   return { W, H, k, su, alto: H / k - su, barra: 60 + Math.max(8, sotto / k - 6) };
 };
 class App extends Component {
-  state = { tab: null, sez: 'occhi', emo: null, eye: '#8fc48c', dorme: false, u: null, inc: null, tMin: 10, adesso: Date.now(), fuso: Intl.DateTimeFormat().resolvedOptions().timeZone, ...INIZIO, testo: '', suona: '', ult: ['ciao'], stile: 'plancia', vu: 0, vn: 0, stat: null, pronto: false, scambio: { io: '', testo: '' }, dia: [], conta: { saluti: 0, carezze: 0, parole: 0 }, giorno: '', dalle: '', indole: 'Curioso', timbro: 'Metallico', reg: { tono: 0, vel: 100, vol: 70, chiac: 3, sonno: 5 }, extra: {}, nome: '', strokes: [], lezione: '', mem: [], log: [], cuore: null, audio: { on: true, sil: true }, mod: null, quando: '', punto: null, giornoVis: 0, voceVis: '', appunto: '', frase: [], nodo: '', pers: { u: 0, d: 1.2 }, modLez: -1,
+  state = { tab: null, sez: 'occhi', emo: null, eye: '#8fc48c', dorme: false, u: null, inc: null, tMin: 10, adesso: Date.now(), fuso: Intl.DateTimeFormat().resolvedOptions().timeZone, ...INIZIO, ...PENSIERO, testo: '', suona: '', ult: ['ciao'], stile: 'plancia', vu: 0, vn: 0, stat: null, pronto: false, scambio: { io: '', testo: '' }, dia: [], conta: { saluti: 0, carezze: 0, parole: 0 }, giorno: '', dalle: '', indole: 'Curioso', timbro: 'Metallico', reg: { tono: 0, vel: 100, vol: 70, chiac: 3, sonno: 5 }, extra: {}, nome: '', strokes: [], lezione: '', mem: [], log: [], cuore: null, audio: { on: true, sil: true }, mod: null, quando: '', punto: null, giornoVis: 0, voceVis: '', appunto: '', frase: [], nodo: '', pers: { u: 0, d: 1.2 }, modLez: -1,
     dentro: false, creato: true, codiceServe: false, email: '', pw: '', codice: '', avviso: '', occupato: false, chi: { k3: false, mac: false }, chiave: '', cambiaPw: false, pwVecchia: '', pwNuova: '', mis: misura() };
   chiedi = chiedi; giroCasa = 0; lista = [];
   F = { u: 0, n: 0 }; K = null; vivo = false; inviato = ''; chiesto = 0; coda = 0;
@@ -57,7 +58,7 @@ class App extends Component {
   rCan = (e) => { this.eCan = e; }; rSw = (e) => { this.eSw = e; }; rTilt = (e) => { this.eTilt = e; }; rPad = (e) => { this.ePad = e; }; rDia = (e) => { this.eDia = e; }; rLog = (e) => { this.eLog = e; if (e) e.scrollTop = 1e5; };
   tab() { return this.state.dentro ? this.state.tab ?? 'k3' : 'entra'; }
   emo() { const e = this.state.emo ?? 'curioso'; return EMO[e] ? e : 'neutro'; }
-  grande() { const t = this.tab(); return t === 'k3' || t === 'entra' || t === 'pieno' || t === 'insieme' || (t === 'regola' && this.state.sez === 'occhi'); }
+  grande() { const t = this.tab(); return t === 'k3' || t === 'entra' || t === 'pieno' || t === 'insieme' || (t === 'parla' && this.state.vedi) || (t === 'regola' && this.state.sez === 'occhi'); }
   componentDidMount() {
     this.vivo = true; for (const e of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(e, () => this.audio(), { capture: true, passive: true }); // qualsiasi tocco accende (o riaccende) la voce
     this.copia(); this.accendi().catch(() => this.setState({ avviso: 'Non riesco ad accendere K3: ricarica la pagina.' })); this.inizio();
@@ -68,7 +69,7 @@ class App extends Component {
     try { const t = JSON.parse(localStorage.getItem('k3-meteo')); if (t) this.setState({ tempo: t }); } catch (e) { /* niente meteo salvato */ } this.statoNotif();
   }
   componentDidUpdate(p, prima) {
-    if (this.state.tab !== prima.tab) { if (this.eDeck) this.eDeck.scrollTop = 0; if ((this.state.tab ?? 'k3') === 'k3') { this.giroCasa++; this.setState({ tutte: false }); } if (this.reg1) this.reg1.stop(); } if (this.state.luogo !== prima.luogo) this.meteo(); if (this.zitto || !this.state.dentro) return;
+    if (this.state.tab !== prima.tab) { if (this.eDeck) this.eDeck.scrollTop = 0; if ((this.state.tab ?? 'k3') === 'k3') { this.giroCasa++; this.setState({ tutte: false }); } if (this.reg1) this.reg1.stop(); if (this.reg2) this.reg2.via(); if (this.state.tab === 'app' || (this.state.tab === 'strumenti' && !this.state.appL.length)) this.guardaApp(this.state.tab !== 'app'); } if (this.state.luogo !== prima.luogo) this.meteo(); if (this.zitto || !this.state.dentro) return;
     let nuovo = false; for (const k of SALVATI) if (this.state[k] !== prima[k]) { this.sporchi.add(k); nuovo = true; } if (nuovo) this.traPoco();
   }
   // ---- dati: prima la copia sul telefono, poi il database
@@ -112,7 +113,8 @@ class App extends Component {
   }
   mem() { return new Uint8Array(this.K.memory.buffer); }
   metti(t) { const b = new TextEncoder().encode(t).slice(0, 2040), p = this.K.k3_ing(), m = this.mem(); m.set(b, p); m[p + b.length] = 0; return p; }
-  fw(o) { const t = JSON.stringify(o); if (this.K) this.K.k3_cmd(this.metti(t)); if (this.state.chi.k3 && this.state.pronto && this.ws?.readyState === 1 && o.t !== 'ricorda') this.ws.send(t); }
+  fw(o) { const t = JSON.stringify(o); if (o.t === 'scheda') { this.setState({ vedi: true }); clearTimeout(this.tV2); this.tV2 = setTimeout(() => this.setState({ vedi: false }), (o.ms || 11000) + 900); } // in Parla lo schermo si ingrandisce finché c'è la scheda
+    if (this.K) this.K.k3_cmd(this.metti(t)); if (this.state.chi.k3 && this.state.pronto && this.ws?.readyState === 1 && o.t !== 'ricorda') this.ws.send(t); }
   leggi() { const m = this.mem(), p = this.K.k3_msg(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.slice(p, e)); }
   ore() { const d = new Date(); if (this.K) this.K.k3_ora(d.getHours(), d.getMinutes(), d.getSeconds()); }
   scegli(n) { this.setState(n, () => { this.aspetto(); this.fw({ t: 'faccia', e: 'curioso', ms: 3000 }); }); }
@@ -168,7 +170,9 @@ class App extends Component {
   oraTxt() { const d = new Date(); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }
   parla(s, come) {
     s = s.trim(); if (!s) return; const q = (come ?? s).toLowerCase(); let r;
-    if (!come) for (const x of this.state.mem) { const g = regolaDi(x); if (g && q.includes(g.se)) return this.parla(s, g.fa); } const fatto = this.esegui(s, come ?? s); if (fatto) { this.piu('parole'); this.setState((x) => ({ log: [...x.log, { io: s, p: fatto[1], t: fatto[2], e: fatto[0] }].slice(-60), testo: '' }), () => { if (this.eLog) this.eLog.scrollTop = 1e5; }); return; }
+    if (!come) for (const x of this.state.mem) { const g = regolaDi(x); if (g && q.includes(g.se)) return this.parla(s, g.fa); }
+    if (!come && daPensare(s, 0)) return this.pensa(s); const fatto = this.esegui(s, come ?? s); if (fatto) { this.piu('parole'); this.setState((x) => ({ log: [...x.log, { io: s, p: fatto[1], t: fatto[2], e: fatto[0] }].slice(-60), testo: '' }), () => { if (this.eLog) this.eLog.scrollTop = 1e5; }); return; }
+    if (!come && !(this.K && this.K.k3_stato(3)) && !Object.values(this.state.extra).some((w) => w[2] && q.includes(w[2].toLowerCase())) && daPensare(s, 1)) return this.pensa(s);
     this.piu(/ciao|ehi/.test(q) ? 'saluti' : /carezz|coccol/.test(q) ? 'carezze' : 'parole');
     const male = /stupid|brutt|cattiv|scem|odio|zitto|inutile/.test(q), v = male ? -1 : /carezz|coccol|ti amo|voglio bene/.test(q) ? 1 : /brav|grazie|scusa|perdon/.test(q) ? .8 : /ciao|ehi|buon|come stai/.test(q) ? .4 : 0; // il tono cambia umore e confidenza
     if (v) this.fw({ t: 'animo', v }); const mia = Object.entries(this.state.extra).find(([, w]) => w[2] && q.includes(w[2].toLowerCase()));
@@ -215,7 +219,7 @@ class App extends Component {
     const u = S.u ?? S.vu, inc = S.inc ?? S.vn, a = u * Math.PI / 180, P = (r, b) => r1(171 + Math.sin(b) * r) + ' ' + r1(20 + Math.cos(b) * r), voci = { ...Object.fromEntries(Object.entries(S.extra).filter(([k]) => !PAR[k])), ...PAR, ...Object.fromEntries(Object.entries(S.extra).filter(([k]) => PAR[k])) };
     return {
       rCan: this.rCan, fermoImg: S.pronto ? 0 : 1, cima: r1(M.su), alto: r1(M.alto), barra: { h: r1(M.barra), p: r1(M.barra - 60) }, telo: `left:${r1((M.W - 390 * M.k) / 2)}px;transform:scale(${M.k})`, pieno: tab === 'pieno', nonPieno: tab !== 'pieno', pienoCss: this.pienoCss(M), apriPieno: () => { this.tocco(); this.setState({ tab: 'pieno' }); this.veglia(true); }, kGiu: this.kGiu, kMuovi: this.kMuovi, kSu: this.kSu, kVia: this.kVia, chiudiPieno: () => { this.setState({ tab: 'regola', sez: 'occhi' }); this.veglia(false); }, bOp: S.u == null ? 0 : 1, rSw: this.rSw, rTilt: this.rTilt, rPad: this.rPad, padVero: this.dovePad(this.F.u, this.F.n), padBers: this.dovePad(u, inc), rDia: this.rDia, giro: `rotate(${r1(this.F.u)})`, bers: `rotate(${u})`, oraOra: this.oraTxt(), ultBreve: S.ult.length ? (this.parola(S.ult[0]) || [''])[0] : '', quadro: 'Testa ' + (u ? Math.abs(u) + ' gradi a ' + (u > 0 ? 'destra' : 'sinistra') : 'dritta') + ', volto ' + e.n.toLowerCase(), rLog: this.rLog, faccia: 'K3-T1, ' + (S.dorme ? 'addormentato' : e.n.toLowerCase()),
-      head: tab === 'insieme' || (tab === 'regola' && sez === 'occhi') ? { x: '26px', w: '338px', y: '182px', o: 1 } : tab === 'entra' || tab === 'k3' ? { x: '26px', w: '338px', y: '120px', o: 1 } : { x: '192px', w: '94px', y: '52px', o: tab === 'k3' ? 0 : 1 }, deck: { y: (tab === 'entra' ? 308 : 112) + 'px', h: r1(M.alto - (tab === 'entra' ? 308 : 112 + M.barra)) + 'px', ov: tab === 'insieme' || (tab === 'regola' && sez === 'occhi') ? 'hidden' : 'auto' }, headOn: tab !== 'k3', home: { cruscotto: true },
+      head: tab === 'insieme' || (tab === 'regola' && sez === 'occhi') ? { x: '26px', w: '338px', y: '182px', o: 1 } : tab === 'entra' || tab === 'k3' || (tab === 'parla' && S.vedi) ? { x: '26px', w: '338px', y: '120px', o: 1 } : { x: '192px', w: '94px', y: '52px', o: tab === 'k3' ? 0 : 1 }, deck: { y: (tab === 'entra' || (tab === 'parla' && S.vedi) ? 308 : 112) + 'px', h: r1(M.alto - (tab === 'entra' ? 308 : (tab === 'parla' && S.vedi ? 308 : 112) + M.barra)) + 'px', ov: tab === 'insieme' || (tab === 'regola' && sez === 'occhi') ? 'hidden' : 'auto' }, headOn: tab !== 'k3', home: { cruscotto: true },
       stato: tab === 'entra' ? 'In attesa' : S.dorme ? 'Dorme' : !k3 ? 'K3 virtuale' : mac ? 'Mac acceso' : 'Mac spento', spia: tab === 'entra' || S.dorme ? { c: '#8fa6cc', s: NO } : !k3 ? { c: '#5c9bff', s: NO } : mac ? { c: BLU, s: LUCE } : { c: '#c9713f', s: NO }, volto: S.dorme ? 'Addormentato' : e.n, dove: u ? Math.abs(u) + '° a ' + (u > 0 ? 'destra' : 'sinistra') : 'Dritta',
       ult: (() => { const p = S.ult.filter((x) => this.parola(x)); return { dice: p.map((x, i) => i ? this.parola(x)[0].toLowerCase() : this.parola(x)[0]).join(', '), ...segno(p.map((x) => parse(this.parola(x)[1]))) }; })(),
       is: { k3: tab === 'k3', diario: tab === 'diario', parla: tab === 'parla', testa: tab === 'testa', umore: tab === 'umore', detto: tab === 'detto', insieme: tab === 'insieme', davanti: tab === 'davanti', suoni: tab === 'suoni', disegna: tab === 'disegna', regola: tab === 'regola', entra: tab === 'entra' }, conBarra: tab !== 'entra', logVuoto: !S.log.length, diaVuoto: !dia.length, davanti: k3 ? 'Nessuna notizia dal radar' : 'Il radar arriva con il droide', sez: { occhi: sez === 'occhi', carattere: sez === 'carattere', memoria: sez === 'memoria', rete: sez === 'rete' },
@@ -244,7 +248,7 @@ class App extends Component {
       audioV: [['Voce', S.audio.on ? 'Accesa' : 'Spenta', S.audio.on, 'on'], ['Con il telefono in silenzioso', S.audio.sil ? 'Si sente' : 'Muta', S.audio.sil, 'sil']].map(([n, x, on, k]) => ({ n, x, on, bg: on ? '#1c5fdc' : '#0a1c40', ring: on ? ANELLO : FILO, go: () => this.setState({ audio: { ...S.audio, [k]: !on } }, () => { this.audio(); if (this.state.audio.on) this.suono(0, 'ciao'); }) })), altop: S.audio.on ? 'M4 10h4l6-5v16l-6-5H4zM17.500 9.500a5 5 0 0 1 0 7M20 6.500a9.500 9.500 0 0 1 0 13' : 'M4 10h4l6-5v16l-6-5H4zM18 10l5 6M23 10l-5 6', altopN: S.audio.on ? 'Spegni la voce' : 'Accendi la voce', altopGo: () => this.setState({ audio: { ...S.audio, on: !S.audio.on } }, () => { this.audio(); if (this.state.audio.on) this.suono(0, 'ciao'); }),
       // rete: i tre oggetti del disegno si toccano
       nodi: [['tel', 'Telefono', 38, 14, 66, 78], ['k3', 'K3', 6, 128, 110, 88], ['mac', 'Mac', 220, 128, 112, 88]].map(([k, n, x, y, l, a]) => ({ n, on: S.nodo === k, css: `position:absolute;left:${k === 'tel' ? 140 : x}px;top:${y}px;width:${k === 'tel' ? 130 : l}px;height:${a}px;padding:0;background:${S.nodo === k ? 'rgba(46,139,255,.16)' : 'none'};box-shadow:${S.nodo === k ? ANELLO : NO}`, go: () => this.setState({ nodo: S.nodo === k ? '' : k }) })),
-      frasi: ['Ciao!', 'Pasta 9 minuti', 'È finito il latte', 'Ricordami ', 'Segna: ', 'Che tempo fa?', 'Una carezza', 'Come stai?', 'Che ore sono?', 'Balla', 'Vado via'].map((n) => ({ n: / $/.test(n) ? n.trim() + '…' : n, go: () => { if (/ $/.test(n)) { this.setState({ testo: n }); document.querySelector('#scriviK3')?.focus(); } else this.parla(n); } })), testo: S.testo, scrivi: (x) => this.setState({ testo: x.target.value }), invia: (x) => { x.preventDefault(); this.parla(S.testo); },
+      frasi: ['Ciao!', 'Quanto mi resta per gli sfizi?', 'Come sono messo col servizio questo mese?', 'Quanto manca alla prossima uscita?', 'Pasta 9 minuti', 'È finito il latte', 'Ricordami ', 'Segna: ', 'Che tempo fa?', 'Una carezza', 'Come stai?', 'Che ore sono?', 'Balla', 'Vado via'].map((n) => ({ n: / $/.test(n) ? n.trim() + '…' : n, go: () => { if (/ $/.test(n)) { this.setState({ testo: n }); document.querySelector('#scriviK3')?.focus(); } else this.parla(n); } })), testo: S.testo, scrivi: (x) => this.setState({ testo: x.target.value }), invia: (x) => { x.preventDefault(); this.parla(S.testo); },
       giu: (x) => { try { x.currentTarget.setPointerCapture(x.pointerId); } catch (y) { /* ok */ } this.gt = true; this.gira(x); }, muovi: (x) => { if (this.gt) this.gira(x); }, su: () => { this.gt = false; },
       assi: [{ n: 'Rotazione', min: -90, max: 90, v: u, p: (u + 90) / 1.8 + '%', gradi: Math.abs(u) + '°', verso: u ? (u > 0 ? 'destra' : 'sinistra') : 'dritta', set: (x) => { this.setState({ u: +x.target.value }); } }, { n: 'Inclinazione', min: -20, max: 20, v: inc, p: (inc + 20) * 2.5 + '%', gradi: Math.abs(inc) + '°', verso: inc ? (inc > 0 ? 'su' : 'giù') : 'dritta', set: (x) => { this.setState({ inc: +x.target.value }); } }],
       mosse: [['Annuisci', () => this.fai('felice', ['si'], '', 'si')], ['Fai no', () => this.fai('neutro', ['no'], '', 'no')], ['Balla', () => this.fai('felice', ['felice', 'wow'], '', 'balla')]].map(([n, go]) => ({ n, go })),
@@ -275,12 +279,12 @@ class App extends Component {
       entraTit: S.creato ? 'Accesso' : 'Crea il tuo account', entraBtn: S.occupato ? 'Un attimo…' : S.creato ? 'Entra' : 'Crea', primaVolta: !S.creato, conCodice: S.codiceServe, conGuida: !(navigator.standalone || matchMedia('(display-mode: standalone)').matches), pwAuto: S.creato ? 'current-password' : 'new-password', email: S.email, setEmail: campo('email'), pw: S.pw, setPw: campo('pw'), codice: S.codice, setCodice: campo('codice'),
       accedi: async (x) => { x.preventDefault(); if (S.occupato) return; this.tocco(); this.setState({ occupato: true, avviso: '' }); try { await chiedi(S.creato ? 'entra' : 'crea', 'POST', { email: S.email, password: S.pw, codice: S.codice }); this.setState({ pw: '', codice: '', tab: 'k3' }); await this.inizio(); this.fai('felice', ['ciao', 'felice'], '', 'si'); } catch (e) { this.setState({ avviso: e.message }); if (e.stato === 409) this.inizio(); } finally { this.setState({ occupato: false }); } },
       schede: [['k3', 'K3', 'M3.500 9L7 5.500h12L22.500 9v8L19 20.500H7L3.500 17zM10 11v4M16 11v4'], ['strumenti', 'Strumenti', 'M4.500 4.500h7v7h-7zM14.500 4.500h7v7h-7zM4.500 14.500h7v7h-7zM14.500 18h7M18 14.500v7'], ['parla', 'Parla', 'M5 5h16v12h-9l-5 4.500V17H5z'], ['suoni', 'Suoni', 'M4 11v4M8.500 7v12M13 4v18M17.500 8v10M22 11v4'], ['regola', 'Impostazioni', 'M4 8h9M19 8h3M4 18h3M13 18h9M13 8a3 3 0 1 0 6 0 3 3 0 0 0-6 0zM7 18a3 3 0 1 0 6 0 3 3 0 0 0-6 0z']].map(([k, n, d]) => { const on = sopra === k; return { n, d, cur: on ? 'page' : undefined, c: on ? BLU : '#b5b2a8', go: set({ tab: k }) }; }),
-      ...valoriStrumenti(this, S, tab, S.dia)
+      ...valoriStrumenti(this, S, tab, S.dia), ...valoriPensiero(this, S, tab)
     };
   }
 }
 
-Object.assign(App.prototype, metodi);
+Object.assign(App.prototype, metodi, pensiero);
 render(h(App), document.getElementById('app'));
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   const prima = !!navigator.serviceWorker.controller; let fatto = false; // quando arriva una versione nuova si ricarica da sola, una volta

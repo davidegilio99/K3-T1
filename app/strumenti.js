@@ -4,8 +4,9 @@ import { capisci } from './capisce.js';
 import { attuale, occorrenze } from './tempo.js';
 import { segna, solito, oraTipica, valori } from './abitudini.js';
 import { fascia, ordina, inVista, CARTE } from './cruscotto.js';
+import { scheda } from './scheda.js';
 
-export const MIEI = ['timers', 'spesa', 'prom', 'idee', 'uso', 'carte', 'luogo', 'avvisi', 'fuoco', 'cMin'];
+export const MIEI = ['timers', 'spesa', 'prom', 'idee', 'uso', 'carte', 'luogo', 'avvisi', 'fuoco', 'cMin', 'uscite'];
 export const inizio = { timers: [], spesa: { l: [], s: {} }, prom: [], idee: [], uso: [], carte: {}, luogo: null, avvisi: {}, fuoco: { g: '', n: 0 }, cMin: 25, tNome: '', tempo: null, da: 'k3', cosaS: '', promT: '', promV: true, promQ: '', promR: '', promId: '', ideaT: '', ideaId: '', ideaS: '', rec: 0, recSu: false, suonaI: '', caricaI: [], mom: 'giorno', citta: '', luoghi: null, cambiaL: false, msgK: '', banner: [], tutte: false, notif: '', suonoDi: '', adessoL: Date.now() };
 
 const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6), due = (n) => String(n).padStart(2, '0');
@@ -142,7 +143,8 @@ export const metodi = {
     else if (a.k === 'meteo') { const T = this.fuori1(), P = this.pioggia(); if (!T) this.meteo(true); r = T ? ['curioso', ['guarda'], T.g + '°, ' + CIELO(T.c) + (P.p >= 40 ? '. Pioggia verso le ' + new Date(P.h).getHours() : '')] : ['confuso', ['boh'], this.state.luogo ? 'Chiedimelo tra poco' : 'Dimmi la città in Buongiorno']; }
     else if (a.k === 'conc') { this.segnaUso('conc'); this.avviaTimer([{ n: 'Lavoro', m: a.m }], 'lavoro'); r = ['neutro', ['si'], a.m + ' minuti, faccio silenzio']; }
     else if (a.k === 'apri') { this.fai('curioso', ['ecco'], '', '', s); setTimeout(() => this.apriF(a.p), 500); return ['curioso', ['ecco'], '']; }
-    this.fai(r[0], r[1], r[2].length < 40 ? r[2] : '', '', s); return r;
+    const T = a.k === 'meteo' && this.fuori1(); this.fai(r[0], r[1], T || r[2].length >= 40 ? '' : r[2], '', s);
+    if (T) this.fw(scheda('meteo', { tit: T.di + ' oggi', val: T.g + '°', sub: CIELO(T.c), a: T.oggi.giu + '° / ' + T.oggi.su + '°', b: 'Pioggia ' + T.oggi.p + '%', n: T.c, ms: 8000 })); return r;
   },
   oggiProm() { const o = Date.now(); return this.state.prom.filter((p) => !p.v && giorniTra(attuale(p, o), o) <= 0).length; },
 
@@ -190,7 +192,7 @@ export function valoriStrumenti(app, S, tab, dia) {
   const gruppi = [
     { n: 'Ogni giorno', l: [casella('Timer', I.timer, miei.length ? resta(miei[0]) + (miei.length > 1 ? miei.length === 2 ? ' e un altro' : ' e altri ' + (miei.length - 1) : '') : 'Fermo', () => app.apriF('timer'), miei.length), casella('Spesa', I.spesa, daComprare.length ? plur(daComprare.length, 'cosa', 'cose') : 'Vuota', () => app.apriF('spesa'), daComprare.length), casella('Promemoria', I.prom, prom.length ? plur(prom.length, 'attivo', 'attivi') : 'Nessuno', () => app.apriF('prom'), prom.length), casella('Idee', I.idee, S.idee.length ? plur(S.idee.length, 'salvata', 'salvate') : 'Voce o testo', () => app.apriF('idee'))] },
     { n: 'Momenti', l: [mo('giorno', 'Meteo e impegni'), mo('esco', 'Ultimo controllo'), mo('torno', 'Le ultime novità'), mo('notte', 'Prepara domani')] },
-    { n: 'Lavoro e casa', l: [casella('Concentrazione', I.conc, lav ? resta(lav) : S.cMin + ' minuti', () => app.apriF('conc'), lav), casella('Chiamate', I.chiama, 'Messaggi a K3', () => app.apriF('chiama')), casella('Avvisi', I.avvisi, S.notif === 'si' ? 'Notifiche accese' : 'Suoni e notifiche', () => app.apriF('avvisi'))] },
+    { n: 'Lavoro e casa', l: [casella('Concentrazione', I.conc, lav ? resta(lav) : S.cMin + ' minuti', () => app.apriF('conc'), lav), casella('Chiamate', I.chiama, 'Messaggi a K3', () => app.apriF('chiama')), casella('Avvisi', I.avvisi, S.notif === 'si' ? 'Notifiche accese' : 'Suoni e notifiche', () => app.apriF('avvisi')), casella('Le tue app', 'M4 4h7v7H4zM15 4h7v7h-7zM4 15h7v7H4zM18.500 15v7M15 18.500h7', S.appL.some((x) => x.email) ? S.appL.filter((x) => x.email).map((x) => x.n.split(' ')[0]).join(' e ') : 'Da collegare', () => app.apriF('app'))] },
   ];
 
   // --- timer
@@ -209,7 +211,7 @@ export function valoriStrumenti(app, S, tab, dia) {
   const vociM = { giorno: () => [{ n: 'Adesso', v: T ? T.g + '°, ' + CIELO(T.c) : 'In arrivo', go: () => app.meteo(true) }, cielo('Oggi', T?.oggi), ...oggiP.map(vocePr), ...vistaP.filter((x) => x.q <= ora).map(vocePr), vSpesa].slice(S.luogo ? 0 : 1), esco: () => [cielo('Prossime ore', null), ...vistaP.map(vocePr), ...oggiP.map(vocePr), vSpesa, ...vTimer, domo('Luce spenta, telecamera accesa')].map((x, i) => i || !P ? x : { ...x, v: piovera ? 'Prendi l’ombrello, ' + P.p + '% verso le ' + new Date(P.h).getHours() : 'Niente pioggia' }), torno: () => [...ritorno, ...vistaP.map(vocePr), ...oggiP.map(vocePr), vSpesa, domo('Luce accesa, telecamera spenta')], notte: () => [cielo(domattina ? 'Oggi' : 'Domani', T && (domattina ? T.oggi : T.domani)), ...(domattina ? oggiP : domaniP).map((x) => ({ ...vocePr(x), v: hm(domattina ? x.q : occorrenze(x.p, ora).dopo ?? x.q) })), ...vTimer, domo('Spegne le luci')] }[m]();
 
   return {
-    is2: Object.fromEntries(['strumenti', 'timer', 'spesa', 'prom', 'idee', 'conc', 'momento', 'chiama', 'avvisi', 'carte'].map((k) => [k, tab === k])), chiudiF: chiudi,
+    is2: Object.fromEntries(['strumenti', 'timer', 'spesa', 'prom', 'idee', 'conc', 'momento', 'chiama', 'avvisi', 'app', 'carte'].map((k) => [k, tab === k])), chiudiF: chiudi,
     carte, tutteBtn: S.tutte ? 'Mostra solo il necessario' : 'Mostra tutto', tutteGo: set({ tutte: !S.tutte }), apriCarte: () => app.apriF('carte'),
     scelteC: CARTE.map((k) => ({ n: NOMI[k], v: [['Auto', undefined], ['Sempre', 'si'], ['Mai', 'no']].map(([n, x]) => ({ n, aria: NOMI[k] + ': ' + n, ...acceso(S.carte[k] === x), go: () => { const c = { ...S.carte }; if (x) c[k] = x; else delete c[k]; app.setState({ carte: c }); } })) })),
     abit: (() => { const L = [...CARTE.filter((k) => k !== 'momento').map((k) => [k, NOMI[k]]), ...Object.entries(MOMENTI).map(([k, x]) => ['m:' + k, x[0]])].map(([k, n]) => [n, oraTipica(S.uso, k)]).filter(([, x]) => x).map(([n, x]) => ({ a: x.ora, b: n, d: x.giorni + ' giorni' })); return L; })(), abitVuote: !CARTE.some((k) => oraTipica(S.uso, k)), abitVia: () => app.setState({ uso: [] }),

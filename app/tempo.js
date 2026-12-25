@@ -1,6 +1,6 @@
 // Date dei promemoria. Lo usano sia l'app sia il server, così suonano alla stessa ora.
 const G = 864e5;
-const scarto = (t, tz) => { // millisecondi tra ora locale e UTC in quel momento
+export const scarto = (t, tz) => { // millisecondi tra ora locale e UTC in quel momento
   const p = {}; for (const x of new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(t)) p[x.type] = +x.value;
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(t / 1000) * 1000;
 };

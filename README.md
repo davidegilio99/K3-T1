@@ -38,6 +38,9 @@ Nel pannello del Worker aggiungi il segreto `NUOVA_PASSWORD` (almeno 10 caratter
 | `app/cruscotto.js`, `app/abitudini.js` | che cosa mostrare e quando: la tabella `PESO` dice quanto conta ogni riquadro nelle quattro parti della giornata |
 | `app/capisce.js` | le frasi pratiche che K3 capisce («pasta 9, forno 25», «ricordami…») |
 | `app/tempo.js` | date dei promemoria, comune ad app e server |
+| `src/cervello.js` | il cervello: capisce la frase con Workers AI, usa gli strumenti, decide faccia, suoni e scheda |
+| `src/fonti.js`, `src/parvis-conti.js` | lettura di Parvis e Servizio di campo, uscite, meteo, Wikipedia, calcoli. `parvis-conti.js` è una copia di `worker/shared.js` di Parvis: se cambiano i conti lì, va ricopiata |
+| `app/pensiero.js`, `app/scheda.js` | lato app del cervello: domande, voce, app collegate, backup di Cue |
 | `src/avvisi.js` | notifiche web push |
 | `public/` | quello che Cloudflare pubblica, già pronto |
 | `firmware/` | motore di K3: la Plancia è `sPlancia()`, le forme delle emozioni sono la tabella `PLA` |
@@ -46,6 +49,20 @@ Nel pannello del Worker aggiungi il segreto `NUOVA_PASSWORD` (almeno 10 caratter
 Dopo una modifica in `app/`: `npm install`, poi `npm run costruisci`, e carica anche `public/`.
 Per provarla sul Mac: `npm run dev`.
 Dopo una modifica al motore: `pip install ziglang`, poi `sh firmware/compila.sh` e `npm run costruisci`.
+
+## Il cervello
+Ordine: regole imparate («Quando dico X, Y»), comandi pratici di `app/capisce.js`, domande sulle altre app (`diretto`, senza IA), poi il modello di Workers AI. Se un modello non risponde si passa al successivo (`MODELLI`).
+Il piano gratuito dà 10.000 Neuroni al giorno: finiti quelli, tutto ciò che non usa l'IA continua a funzionare.
+
+| Richiesta | Che cosa fa |
+|---|---|
+| `POST /api/cervello` `{"testo":"..."}` | risponde `{testo, emo, frase, fw, dati}`; `fw` sono i comandi già pronti per `k3_cmd`, in ordine |
+| `POST /api/ascolta` corpo WAV mono 16 kHz | trascrive e risponde come sopra (`domanda` è la frase capita). Con `?solo` dà solo `{frase}` |
+
+L'app usa la sessione, il droide `Authorization: Bearer <chiave>`.
+Le altre app si collegano in Strumenti, Le tue app, con le loro credenziali: K3 conserva solo il numero dell'account e legge. Cue tiene i dati sul telefono, quindi si importa il suo backup.
+
+Scheda sullo schermo: `{"t":"scheda","tipo":"anello|conto|barre|lista|meteo|numero","tit":..,"val":..,"sub":..,"a":..,"b":..,"p":0-1,"n":giorni o codice meteo,"tono":"bene|attento|male","v":"nome|valore|0-1;...","ms":..}`
 
 ## Collegare K3 e il Mac (quando arrivano i pezzi)
 WebSocket verso `wss://<indirizzo>/api/filo`, con le intestazioni:
@@ -64,6 +81,7 @@ Passano i messaggi JSON di `firmware/k3.h` e `k3_cmd`, al massimo 4 KB l'uno. Qu
 ## Da sapere
 - Timer e promemoria suonano ad app chiusa solo con le notifiche accese (Strumenti, Avvisi), aprendo l'app dalla schermata Home. È una notifica normale: non è una sveglia.
 - Le registrazioni delle idee stanno nel database, fino a 3 minuti l'una; senza rete restano sul telefono e salgono dopo.
+- Le frasi per il cervello (e la voce) passano da Workers AI, sul tuo account Cloudflare.
 - Il meteo viene da Open-Meteo: il telefono gli manda solo le coordinate della città scelta.
 - Le abitudini valgono dopo tre giorni diversi alla stessa ora e si dimenticano dopo 60 giorni.
 - Le lezioni scritte come «Quando dico luna, balla» funzionano già in Parla. Le altre restano salvate e serviranno al Mac.

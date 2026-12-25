@@ -176,13 +176,15 @@ static void muovi(const char *m) {
 // ---------------------------------------------------------------- stato
 static double emoFino = 0, ultimo = 0, chiacchiera = 15000, sonnoDa = 0; static bool dorme = false, luce = false; static float umore = 0;
 static char testo[200] = ""; static double testoFino = 0; static int hh = -1, mm = 0; static float ss = 0;
-enum { V_OCCHI, V_AVVIO, V_TIMER, V_FINE, V_ORA, V_TESTO, V_PENSA, V_ASCOLTA, V_RADAR, V_LUCE, V_SONNO };
+enum { V_OCCHI, V_AVVIO, V_TIMER, V_FINE, V_ORA, V_TESTO, V_PENSA, V_ASCOLTA, V_RADAR, V_LUCE, V_SCHEDA, V_SONNO };
 static int vista = V_AVVIO; static float vu = 0; static double vDa = 0, storiaT = 0; static int stile = 12;
 static double timerA = 0, timerB = 0;
 static char tNome[24] = "", tFine[24] = "", tSuono[48] = ""; // nome del timer, nome di quello appena finito, parole da dire alla fine
 static struct { double a, b; char n[24]; } tAltri[2];      // gli altri timer in corso: si vedono come anelli interni
 // finestre di tempo delle viste, e piccoli effetti
-static double avvioFino = 0, fineFino = 0, occhiFino = 0, testoDa = 0, oraFino = 0, pensaFino = 0, radarFino = 0, luceFino = 0, scalaFino = 0, agganciaDa = -9999, colpoDa = -9999, oraDa = 0;
+static double avvioFino = 0, fineFino = 0, occhiFino = 0, testoDa = 0, oraFino = 0, pensaFino = 0, radarFino = 0, luceFino = 0, schedaFino = 0, schedaDa = 0, scalaFino = 0, agganciaDa = -9999, colpoDa = -9999, oraDa = 0;
+// scheda: informazioni chieste al cervello (sfizi, servizio, uscite, meteo...)
+static struct { char tipo[10], tit[56], val[32], sub[72], a[56], b[56], v[400]; float p; int n, tono; } SK = {"", "", "", "", "", "", "", 0, 0, 0};
 static float gx = 0, gy = 0; static double manoFino = 0; static float manoG = 0, manoA = 0;
 static struct { bool c; float g, a, s, media, piega; double da, perso, vistoVicino; bool cercato, triste; } viso = {false, 0, 0, 0, 0, 0, -1, -60000, 0, true, true};
 static struct { float liv, fondo, prec, picco; bool voce; double da, sopra, sotto, botto; int sill; bool su; double attesa; bool vero; } mic = {0, .02f, 0, 0, false, 0, 0, 0, -9999, 0, false, 0, false};
@@ -369,11 +371,13 @@ void k3_cmd(const char *j) {
   else if (!strcmp(t, "timer")) { float sec = clampf(numr(j, "sec", 0), 0, 86400); timerA = now - fmaxf(0, numr(j, "tot", sec) - sec) * 1000.; timerB = sec > 0 ? now + sec * 1000. : 0; sveglia(); occhiFino = 0;
     str(j, "nome", tNome, sizeof tNome); str(j, "suono", tSuono, sizeof tSuono); static const char *K[2][3] = {{"s1", "t1", "n1"}, {"s2", "t2", "n2"}};
     for (int i = 0; i < 2; i++) { float r = clampf(numr(j, K[i][0], 0), 0, 86400); tAltri[i].b = r > 0 ? now + r * 1000. : 0; tAltri[i].a = now - fmaxf(0, numr(j, K[i][1], r) - r) * 1000.; str(j, K[i][2], tAltri[i].n, sizeof tAltri[i].n); } }
+  else if (!strcmp(t, "scheda")) { sveglia(); str(j, "tipo", SK.tipo, sizeof SK.tipo); str(j, "tit", SK.tit, sizeof SK.tit); str(j, "val", SK.val, sizeof SK.val); str(j, "sub", SK.sub, sizeof SK.sub); str(j, "a", SK.a, sizeof SK.a); str(j, "b", SK.b, sizeof SK.b); str(j, "v", SK.v, sizeof SK.v);
+    SK.p = clampf(numr(j, "p", 0), 0, 1); SK.n = (int)clampf(numr(j, "n", 0), -9999, 9999); str(j, "tono", s, sizeof s); SK.tono = !strcmp(s, "male") ? 2 : !strcmp(s, "attento") ? 1 : 0; schedaDa = now + (emo == NEUTRO ? 0 : 900); schedaFino = *SK.tipo ? schedaDa + clampf(numr(j, "ms", 11000), 1000, 60000) : 0; occhiFino = testoFino = pensaFino = 0; }
   else if (!strcmp(t, "ora")) { sveglia(); oraFino = now + numr(j, "ms", 6000); occhiFino = 0; }
   else if (!strcmp(t, "pensa")) { sveglia(); bool su = numr(j, "on", 1) > 0; pensaFino = su ? now + 40000 : 0; occhiFino = 0; if (su) faccia(PENSIEROSO, 40000); }
   else if (!strcmp(t, "radar")) { sveglia(); radarFino = now + numr(j, "ms", 6000); occhiFino = 0; }
   else if (!strcmp(t, "avvio")) { sveglia(); faccia(NEUTRO, 0); vista = V_AVVIO; vu = 1; vDa = now; avvioFino = now + 2700; suona("acceso ciao"); }
-  else if (!strcmp(t, "ferma")) { nM = 0; tieniFino = 0; parla = false; testoFino = oraFino = pensaFino = radarFino = luceFino = 0; }
+  else if (!strcmp(t, "ferma")) { nM = 0; tieniFino = 0; parla = false; testoFino = oraFino = pensaFino = radarFino = luceFino = schedaFino = 0; }
   else if (!strcmp(t, "dormi")) addormenta(numr(j, "suono", 0) > 0);
   else if (!strcmp(t, "ascolta")) { bool su = numr(j, "on", 0) > 0; if (su) { sveglia(); mic.voce = true; mic.vero = false; occhiFino = 0; faccia(CURIOSO, 0); } else { mic.voce = false; emoFino = now + 1; } mic.liv = su ? .5f : 0; }
   else if (!strcmp(t, "animo")) { // tono delle parole sentite: v da -1 (cattivo) a 1 (gentile). Se è offeso, o fa pace, risponde lui
@@ -819,6 +823,46 @@ static void vRadar(float u) { // cerca chi ha davanti, da -90 a +90 gradi
 static void vLuce(float u) { // la lampada: raggi che si aprono o si ritirano
   float t = clampf((float)((now - vDa) / 900), 0, 1), a = luce ? liscio(t) : 1 - liscio(t); disco(160, 85, 11 + 5 * a, .25f + .75f * a, 10 + 26 * a); arco(160, 85, 26, 1.6f, 0, 7, .5f * u); for (int i = 0; i < 36; i++) { float l = a * (i % 3 ? 14 : 30) * (1 + .15f * sinf(TT * 4 + i)); raggio(160, 85, 34, 34 + 3 + l, i * PI2 / 36 + TT * .08f, 1.8f, .25f + .7f * a); } scritta("LUCE", 8, 78, 16, .85f); linea(8, 85, 84, 85, 1, .3f); scritta(luce ? "ACCESA" : "SPENTA", 8, 103, 16, .5f);
 }
+// ---- schede: una domanda, una grafica
+static void entro(const char *s, float x, float y, float sz, float v, int al, float max, const char *fine = nullptr) { float l = larg(s, fine, sz); scritta(s, x, y, l > max ? fmaxf(9, sz * max / l) : sz, v, al, fine); } // si stringe se non ci sta
+static const char *pezzo(const char *p, char sep) { while (*p && *p != sep) p++; return p; }
+static void cielo(int c, float x, float y, float e) { // icona del tempo, codici WMO
+  bool sole = c <= 2, nubi = c >= 2, acqua = (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95, neve = (c >= 71 && c <= 77) || c == 85 || c == 86;
+  if (sole) { float sx = nubi ? x + 25 : x, sy = nubi ? y - 23 : y, R = nubi ? 10 : 19; disco(sx, sy, R * e, .9f, 14); for (int i = 0; i < 12; i++) raggio(sx, sy, R + 7, R + 7 + (i & 1 ? 5 : 10) * e * (1 + .15f * sinf(TT * 3 + i)), i * PI2 / 12 + TT * .15f, 1.8f, .8f); }
+  if (c == 45 || c == 48) { for (int i = 0; i < 5; i++) { float d = 7 * sinf(TT * .9f + i * 1.3f), w = 30 - (i & 1) * 8; linea(x - w * e + d, y - 20 + i * 10, x + w * e + d, y - 20 + i * 10, 3, .75f - i * .08f, 4); } return; }
+  if (nubi) { float d = 1.5f * sinf(TT * .8f); forma(x - 36, y - 22, x + 36, y + 16, .85f * e, 6, [=](float X, float Y) { X -= x + d; Y -= y; float a = lun(X + 15, Y - 2) - 13, b = lun(X - 2, Y + 7) - 16, g = lun(X - 20, Y - 3) - 11, h = fmaxf(fabsf(X - 2) - 20, fabsf(Y - 8) - 6.5f); return fabsf(fminf(fminf(a, b), fminf(g, h)) + 1.3f) - 1.3f; }); }
+  if (acqua || neve) for (int i = 0; i < 6; i++) { float q = fmodf(TT * (neve ? .45f : 1.3f) + i * .37f, 1), X = x - 22 + i * 9, Y = y + 20 + q * 22, v = (1 - q) * .9f * e; if (neve) disco(X + 3 * sinf(TT * 2 + i), Y, 1.8f, v, 3); else linea(X, Y, X - 2.5f, Y + 7, 1.8f, v, 3); }
+  if (c >= 95 && fmodf(TT * .7f, 1) < .22f) { linea(x + 4, y + 14, x - 4, y + 27, 2.6f, 1, 8); linea(x - 4, y + 27, x + 4, y + 27, 2.6f, 1, 8); linea(x + 4, y + 27, x - 3, y + 40, 2.6f, 1, 8); }
+}
+static void vScheda(float u) {
+  float e = liscio(u), t = (float)((now - vDa) / 1000), g = liscio((t - .1f) / 1.1f); const char *T = SK.tipo; char b[64]; velo = e;
+  decifra(SK.tit, nullptr, 14, 25, larg(SK.tit, nullptr, 17) > 292 ? 17 * 292 / larg(SK.tit, nullptr, 17) : 17, .8f, 0, t * 30); linea(14, 34, 14 + 292 * g, 34, 1, .3f); linea(14, 34, 14 + 46 * g, 34, 2, .9f, 4);
+  if (!strcmp(T, "anello")) { // quanto resta, o quanto è fatto
+    float cx = 66, cy = 101, R = 45, fa = -PI2 / 4 + PI2 * SK.p * g; arco(cx, cy, R, 1.2f, 0, 7, .3f); for (int i = 0; i < 48; i++) { float q = i / 48.f; if (q > g) break; raggio(cx, cy, R + 7, R + 7 + (i % 4 ? 3 : 6), q * PI2 - PI2 / 4, 1.3f, q <= SK.p ? .9f : .22f); }
+    if (SK.p > .002f) { arco(cx, cy, R, 7, -PI2 / 4, fa, .95f, 9); disco(cx + R * cosf(fa), cy + R * sinf(fa), 5, 1, 12); } for (int i = 0; i < 2; i++) { float q = TT * (i ? -.6f : .5f) + i; arco(cx, cy, R - 10, 1.2f, q, q + 1.3f * g, .35f); }
+    snprintf(b, sizeof b, "%d%%", (int)(SK.p * 100 * g + .5f)); scritta(b, cx, cy + 8, 23, 1, 1);
+    entro(SK.val, 136, 87, 41, 1, 0, 172); entro(SK.sub, 136, 108, 17, .6f, 0, 172); if (*SK.a) entro(SK.a, 136, 133, 17, .92f * g, 0, 172); if (*SK.b) entro(SK.b, 136, 153, 15, .55f * g, 0, 172);
+  } else if (!strcmp(T, "conto")) { // giorni che mancano
+    int m = SK.n < 0 ? -SK.n : SK.n; float fe = clampf(t / 1.1f, 0, 1); fe = 1 - (1 - fe) * (1 - fe) * (1 - fe); int v = (int)(m + (1 - fe) * (m > 60 ? m * .5f : 30) + .5f); 
+    for (int i = 0; i < 2; i++) for (int k = 0; k < 12; k++) { float q = fmodf(k / 12.f + TT * .12f, 1), X = i ? 306 - q * 88 : 14 + q * 88, l = sinf(q * 3.1416f); linea(X, 98 - 26 * l, X, 98 + 26 * l, 1.6f, .5f * l * g); }
+    if (!m) { entro("OGGI", 160, 116, 62, .75f + .25f * sinf(TT * 5), 1, 190); for (int i = 0; i < 3; i++) { float q = fmodf(t * .5f + i / 3.f, 1); arco(160, 96, 30 + q * 130, 1.4f, 0, 7, (1 - q) * .45f); } }
+    else { snprintf(b, sizeof b, "%d", v); float sz = m > 999 ? 56 : 72; scritta(b, 160, 112, sz, 1, 1); scritta(m == 1 ? "GIORNO" : "GIORNI", 160, 131, 15, .7f * g, 1); }
+    entro(SK.sub, *SK.a ? 14 : 160, 156, 16, .8f * g, *SK.a ? 0 : 1, *SK.a ? 150 : 292); if (*SK.a) entro(SK.a, 306, 156, 14, .5f * g, 2, 132);
+  } else if (!strcmp(T, "barre")) {
+    if (*SK.val) scritta(SK.val, 306, 25, 17, 1, 2); int n = 0; for (const char *p = SK.v; *p; p++) if (*p == ';') n++; if (*SK.v) n++; if (n > 12) n = 12; float w = 292.f / (n ? n : 1); const char *p = SK.v;
+    for (int i = 0; i < n; i++) { const char *f = pezzo(p, ';'), *a = pezzo(p, '|'), *c = a < f ? pezzo(a + 1, '|') : f; float q = c < f ? clampf(strtof(c + 1, nullptr), 0, 1) : 0, k = liscio((t - .15f - i * .06f) / .7f), X = 14 + w * (i + .5f), h = fmaxf(2, 80 * q * k), bw = fminf(26, w * .62f);
+      barra(X, 141 - h / 2, bw, h, 2, q > 0 ? .55f + .4f * q : .22f, q >= .999f ? 8 : 0); entro(p, X, 159, 14, .65f, 1, w, a < f ? a : f); if (a < f && c > a + 1) entro(a + 1, X, 136 - h, 13, .9f * k, 1, w, c); p = *f ? f + 1 : f; }
+  } else if (!strcmp(T, "lista")) {
+    if (*SK.val) scritta(SK.val, 306, 25, 17, 1, 2); int n = 0; for (const char *p = SK.v; *p; p++) if (*p == ';') n++; if (*SK.v) n++; if (n > 5) n = 5; float h = n > 4 ? 24 : 29, y = n < 4 ? 66 : 57; const char *p = SK.v;
+    for (int i = 0; i < n; i++) { const char *f = pezzo(p, ';'), *a = pezzo(p, '|'), *c = a < f ? pezzo(a + 1, '|') : f; float q = c < f ? clampf(strtof(c + 1, nullptr), 0, 1) : 0, k = liscio((t - .1f - i * .11f) / .45f), Y = y + i * h; if (k > 0) { velo = e * k; float lv = c > a + 1 ? fminf(118, larg(a + 1, c, 18)) : 0;
+        barra(17, Y - 6, 4, 12 * k, 1, .95f, 5); entro(p, 28 + 14 * (1 - k), Y, 18, .92f, 0, 270 - lv, a < f ? a : f); if (lv > 0) entro(a + 1, 306, Y, 18, 1, 2, 118, c); linea(28, Y + 7, 306, Y + 7, 1, .16f); if (q > 0) linea(28, Y + 7, 28 + 278 * q * g, Y + 7, 1.8f, .75f, 3); velo = e; } p = *f ? f + 1 : f; }
+  } else if (!strcmp(T, "meteo")) {
+    cielo(SK.n, 74, 92, g); scritta(SK.val, 146, 99, 58, 1); entro(SK.sub, 146, 121, 18, .75f, 0, 160); entro(SK.a, 146, 148, 17, .9f * g, 0, 74); entro(SK.b, 306, 148, 15, .65f * g, 2, 80);
+  } else { // numero
+    float l = larg(SK.val, nullptr, 68), sz = l > 280 ? 68 * 280 / l : 68; float x = 160 - larg(SK.val, nullptr, sz) / 2; decifra(SK.val, nullptr, x, 86 + sz * .35f, sz, 1, 0, t * 16); bool due = *SK.a || *SK.b; entro(SK.sub, 160, due ? 133 : 140, 17, .75f * g, 1, 292); if (*SK.a) entro(SK.a, *SK.b ? 14 : 160, 156, 15, .6f * g, *SK.b ? 0 : 1, 142); if (*SK.b) entro(SK.b, 306, 156, 15, .6f * g, 2, 142);
+  }
+  float r = schedaFino > schedaDa ? clampf((float)((schedaFino - now) / (schedaFino - schedaDa)), 0, 1) : 0; linea(14, 166, 14 + 292 * r, 166, 1.2f, .4f);
+}
 static void vAvvio(float u) { // accensione: linea, reticolo, nome
   float t = (float)((now - vDa) / 1000), a = liscio(t / .5f), b = liscio((t - .35f) / .6f), c = clampf((t - .7f) / 1.4f, 0, 1); linea(160 - 152 * a, 85 + 44 * b, 160 + 152 * a, 85 + 44 * b, 1.6f, .8f, 6); linea(160 - 152 * a, 85 - 44 * b, 160 + 152 * a, 85 - 44 * b, 1.6f, .8f, 6);
   if (b > 0) { float x = 160 - larg("K3-T1", nullptr, 58) / 2; decifra("K3-T1", nullptr, x, 104, 58, b, 0, (t - .4f) * 11); } for (int i = 0; i < 40; i++) if (i / 40.f < c) barra(11 + i * 7.65f, 145, 5, 5, .5f, .75f); velo = b; angolari(6, 8, 314, 162, 12, 1.4f, .5f);
@@ -828,14 +872,14 @@ static void vSonno(float u) { // respiro
 }
 static bool mutante(int v) { return v == V_OCCHI || v == V_PENSA || v == V_ASCOLTA || v == V_SONNO; }
 static void viste(float dt) { // sceglie la scena e gestisce il passaggio
-  int v = now < avvioFino ? V_AVVIO : dorme ? V_SONNO : now < fineFino ? V_FINE : now < occhiFino ? V_OCCHI : now >= testoDa && now < testoFino ? V_TESTO : now < oraFino ? V_ORA : now < pensaFino ? V_PENSA : mic.voce ? V_ASCOLTA : now < radarFino ? V_RADAR : now < luceFino ? V_LUCE : timerB ? V_TIMER : V_OCCHI;
+  int v = now < avvioFino ? V_AVVIO : dorme ? V_SONNO : now < fineFino ? V_FINE : now < occhiFino ? V_OCCHI : now >= testoDa && now < testoFino ? V_TESTO : now >= schedaDa && now < schedaFino ? V_SCHEDA : now < oraFino ? V_ORA : now < pensaFino ? V_PENSA : mic.voce ? V_ASCOLTA : now < radarFino ? V_RADAR : now < luceFino ? V_LUCE : timerB ? V_TIMER : V_OCCHI;
   menteAvanti(dt); campoAvanti(dt);
   if (stile > 8 && v != vista && mutante(v) && mutante(vista)) { vista = v; vDa = now; } // le grafiche a pallini si trasformano, senza passare dal nero
   if (v != vista) { vu -= dt / 190; if (vu <= 0) { vu = 0; vista = v; vDa = now; } } else vu = fminf(1, vu + dt / 480);
   if (now - storiaT > 45) { storiaT = now; memmove(storia + 1, storia, sizeof(float) * 39); storia[0] = mic.voce ? clampf(mic.vero ? mic.liv * (.7f + rnd() * .6f) : .25f + .6f * onda((float)fmod(now / 130, 4096)) * onda((float)fmod(now / 410, 4096)), 0, 1) : 0; }
   giroA = fmodf(giroA + dt / 1000 * (.25f + EMO[emo].v * EMO[emo].v * .55f + agita() * 1.4f), PI2);
 }
-static uint32_t tintaVista() { return vista == V_TIMER ? 0xe9a04b : vista == V_FINE ? 0xe9813b : vista == V_OCCHI ? (EMO[emo].col ? EMO[emo].col : cfg.col) : cfg.col; }
+static uint32_t tintaVista() { return vista == V_TIMER ? 0xe9a04b : vista == V_FINE ? 0xe9813b : vista == V_SCHEDA && SK.tono ? (SK.tono == 2 ? 0xe8604c : 0xe9a04b) : vista == V_OCCHI ? (EMO[emo].col ? EMO[emo].col : cfg.col) : cfg.col; }
 uint32_t k3_tinta(int riga, int v) { float a = clampf(v / 215.f, 0, 1), w = clampf((v - 205) / 50.f, 0, 1) * .42f, l = riga & 1 ? .93f : 1; int r = (int)(mix(mix(10, F.r, a), 255, w) * l), g = (int)(mix(mix(14, F.g, a), 255, w) * l), b = (int)(mix(mix(10, F.bl, a), 255, w) * l); return (uint32_t)(r << 16 | g << 8 | b); }
 int k3_due(void) { return stile > 5 && (vista == V_OCCHI || vista == V_PENSA || vista == V_ASCOLTA || vista == V_SONNO); }
 uint32_t k3_colore(int riga, int v, int w) { // unisce guscio (v) e fibre (w)
@@ -844,7 +888,7 @@ uint32_t k3_colore(int riga, int v, int w) { // unisce guscio (v) e fibre (w)
 }
 void k3_disegna(void) {
   memset(fb, 0, (size_t)(K3_W * K3_H * Z * Z)); if (stile > 5) memset(fb2, 0, (size_t)(K3_W * K3_H * Z * Z)); TT = (float)fmod(now / 1000, 4096); velo = 1; nTG = 0; float u = vu; char b[16];
-  switch (vista) { case V_OCCHI: vOcchi(u); break; case V_AVVIO: velo = u > .02f || now - vDa < 400 ? 1 : 0; vAvvio(u); break; default: velo = liscio(u); if (stile > 5 && (vista == V_PENSA || vista == V_ASCOLTA || vista == V_SONNO)) { vMente(u, vista); break; } switch (vista) { case V_TIMER: vTimer(u); break; case V_FINE: vFine(u); break; case V_ORA: vOra(u); break; case V_TESTO: vTesto(u); break; case V_PENSA: vPensa(u); break; case V_ASCOLTA: vAscolta(u); break; case V_RADAR: vRadar(u); break; case V_LUCE: vLuce(u); break; case V_SONNO: vSonno(u); break; } }
+  switch (vista) { case V_OCCHI: vOcchi(u); break; case V_AVVIO: velo = u > .02f || now - vDa < 400 ? 1 : 0; vAvvio(u); break; default: velo = liscio(u); if (stile > 5 && (vista == V_PENSA || vista == V_ASCOLTA || vista == V_SONNO)) { vMente(u, vista); break; } switch (vista) { case V_TIMER: vTimer(u); break; case V_FINE: vFine(u); break; case V_ORA: vOra(u); break; case V_TESTO: vTesto(u); break; case V_PENSA: vPensa(u); break; case V_ASCOLTA: vAscolta(u); break; case V_RADAR: vRadar(u); break; case V_LUCE: vLuce(u); break; case V_SCHEDA: vScheda(u); break; case V_SONNO: vSonno(u); break; } }
   velo = 1; nTG = 0; if (vista != V_AVVIO && u < 1) { float w = sinf(u * 3.1416f); linea(160 - 150 * w, 85, 160 + 150 * w, 85, 1.4f, .7f * w, 6); } // lampo di passaggio
   if (vista == V_OCCHI) { velo = u;
     if (timerB) { float p = clampf((float)((now - timerA) / (timerB - timerA)), 0, 1); arco(300, 20, 11, 1, 0, 7, .3f); arco(300, 20, 11, 3, -PI2 / 4, -PI2 / 4 + PI2 * p, .9f); } else if (hh >= 0) { snprintf(b, sizeof b, "%d:%02d", hh, mm); scritta(b, 8, 21, 16, .42f); }
