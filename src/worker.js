@@ -207,7 +207,8 @@ export class Casa extends DurableObject {
   async collega(req) {
     const ip = this.frena(req), b = await corpo(req), k = String(b.app || ''), email = String(b.email || '').trim().toLowerCase(), A = Object.hasOwn(APP, k) && APP[k]; if (!A || !this.env[A.db]) return no(404, 'App non disponibile');
     const u = await this.env[A.db].prepare('SELECT id, email, hash, salt FROM users WHERE email = ?').bind(email).first(), p = await cifra(String(b.password || '').slice(0, 200), u?.salt ?? 'nessuno');
-    if (!u || !uguali(p, u.hash)) return no(403, 'Email o password di ' + A.n + ' non corrette');
+    if (!u) { console.warn('Collegamento', k, 'email sconosciuta'); return no(403, 'In ' + A.n + ' non esiste un account con questa email. Usa quella con cui entri in ' + A.n + ', può essere diversa da quella di K3.'); }
+    if (!uguali(p, u.hash)) { console.warn('Collegamento', k, 'password diversa'); return no(403, 'L’email è giusta, ma la password non è quella di ' + A.n + '. Controlla che l’iPhone non abbia inserito quella di K3.'); }
     this.sql.exec('INSERT OR REPLACE INTO segreti VALUES (?, ?)', 'app-' + k, JSON.stringify({ id: u.id, email })); this.sql.exec('DELETE FROM tentativi WHERE ip = ?', ip); return si({ app: this.legami() });
   }
   async datiApp(k) { const L = this.legame(k), r = L && await this.env[APP[k].db].prepare('SELECT json FROM data WHERE user_id = ?').bind(L.id).first(); return r ? JSON.parse(r.json) : null; }
