@@ -2,7 +2,7 @@
 // ascolta la voce, collega le altre app e tiene le uscite musicali.
 import { capisci, diretto } from './capisce.js';
 
-export const iniziale = { attesa: '', ascolto: '', appL: [], appK: '', appE: '', appP: '', appV: false, appErr: '', uscite: [], uscT: '', uscD: '', cueN: '', vedi: false };
+export const iniziale = { attesa: '', scelte: [], ascolto: '', appL: [], appK: '', appE: '', appP: '', appV: false, appErr: '', uscite: [], uscT: '', uscD: '', cueN: '', vedi: false };
 const NOTE = /carezz|coccol|come stai|dormi|che or[ae]|ciao|\behi\b|buon ?giorno|buona ?(?:sera|notte)|\bball|voglio bene|ti amo|\bbrav|grazie|scusa|perdon|annui|destra|sinistra|stupid|brutt|cattiv|scem|odio|zitto|inutile/i;
 // passo 0: prima dei comandi pratici. Passo 1: i comandi non l'hanno riconosciuta
 export const daPensare = (s, passo) => {
@@ -35,14 +35,13 @@ async function wav(ac, blob) {
 
 export const pensiero = {
   async pensa(s) {
-    if (this.state.attesa) return; const voce = !!this.daVoce; this.tocco(); this.piu('parole'); this.setState({ attesa: s, testo: '', dorme: false }, () => { if (this.eLog) this.eLog.scrollTop = 1e5; }); this.fw({ t: 'pensa', on: true });
+    if (this.state.attesa) return this.setState({ avviso: 'Sto ancora pensando alla frase di prima.' }); this.setState({ avviso: '', scelte: [] }); const voce = !!this.daVoce; this.tocco(); this.piu('parole'); this.setState({ attesa: s, testo: '', dorme: false }, () => { if (this.eLog) this.eLog.scrollTop = 1e5; }); this.fw({ t: 'pensa', on: true });
     const gio = capisci(s)?.m === 'giorno'; if (gio) { this.segnaUso('momento'); this.segnaUso('m:giorno'); this.nota('Buongiorno'); }
     let r; try { clearTimeout(this.tP); await this.spedisci(); const st = (k) => this.K ? this.K.k3_stato(k) : .3; // prima arriva al server quello che hai appena cambiato
-      r = await this.chiedi('cervello', 'POST', { testo: s, voce, animo: [st(0), st(1), st(2), !!st(3)], storia: this.state.log.slice(-6).map((x) => ({ io: x.io, t: x.t })) });
+      r = await Promise.race([new Promise((_, no) => setTimeout(() => no(Object.assign(Error('Ci sto mettendo troppo: riprova tra poco.'), { stato: 1 })), 55000)), this.chiedi('cervello', 'POST', { testo: s, voce, animo: [st(0), st(1), st(2), !!st(3)], storia: this.state.log.slice(-6).map((x) => ({ io: x.io, t: x.t })) })]); if (!r || !Array.isArray(r.fw)) throw Error('Non ho ricevuto la risposta: riprova.');
     } catch (e) { if (e.stato === 401) { this.setState({ attesa: '' }); return this.fuori(); } const l = e.stato === 0 && this.esegui(s, s); if (l) { this.fw({ t: 'pensa', on: false }); return this.setState((x) => ({ attesa: '', log: [...x.log, { io: s, p: l[1], t: l[2], e: l[0] }].slice(-60) })); } r = { testo: e.message, emo: 'confuso', frase: ['boh'], fw: [{ t: 'pensa', on: false }, { t: 'faccia', e: 'confuso', ms: 5000 }, { t: 'suono', frase: ['boh'] }] }; }
-    if (r.dati && Object.keys(r.dati).length) this.prendi(r.dati);
-    this.dillo = 'Gli hai detto “' + s + '”. Ha risposto: '; for (const o of r.fw) this.fw(o);
-    this.setState((x) => ({ attesa: '', emo: r.emo, ult: r.frase, scambio: { io: 'Tu: ' + s, testo: r.testo }, log: [...x.log, { io: r.capito || s, p: r.frase, t: r.testo, e: r.emo }].slice(-60) }), () => { for (const t of [0, 350]) setTimeout(() => { if (this.eLog) this.eLog.scrollTop = 1e5; }, t); });
+    try { if (r.dati && Object.keys(r.dati).length) this.prendi(r.dati); this.dillo = 'Gli hai detto “' + s + '”. Ha risposto: '; for (const o of r.fw) this.fw(o); } catch (e) { console.error(e); } // qualunque cosa succeda, la risposta scritta arriva
+    this.setState((x) => ({ attesa: '', scelte: r.scelte || [], emo: r.emo, ult: r.frase, scambio: { io: 'Tu: ' + s, testo: r.testo }, log: [...x.log, { io: r.capito || s, p: r.frase, t: r.testo, e: r.emo }].slice(-60) }), () => { for (const t of [0, 350]) setTimeout(() => { if (this.eLog) this.eLog.scrollTop = 1e5; }, t); });
   },
   // tocchi, parli, e si ferma da solo quando hai finito
   async ascoltaVoce() {
@@ -75,7 +74,7 @@ export function valoriPensiero(app, S, tab) {
   const campo = (k) => (e) => app.setState({ [k]: e.target.value }), chiede = (t) => () => { app.setState({ tab: 'parla' }); app.parla(t); }, su = S.ascolto === 'sente';
   const T = { parvis: ['Sfizi, spese, stipendio, buoni pasto. K3 legge, e segna una spesa solo se glielo dici.', 'Quanto resta?', 'Quanto mi resta per gli sfizi?'], servizio: ['Ore del mese e dell’anno, appuntamenti, territorio. K3 legge, e segna le ore solo se glielo dici.', 'Come sono messo?', 'Come sono messo col servizio questo mese?'] };
   return {
-    attesa: S.attesa, ascoltaGo: () => app.ascoltaVoce(), ascoltaSu: su, ascoltaN: su ? 'Ho finito di parlare' : 'Parla a K3', ascoltaP: su ? 'Ti ascolto' : S.ascolto ? 'Un momento' : 'Scrivi a K3', ascoltaBg: (su ? ACCESO : SPENTO).bg, ascoltaRing: (su ? ACCESO : SPENTO).ring, ascoltaD: su ? 'M8 8h10v10H8z' : 'M13 3a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 12.500a7 7 0 0 0 14 0M13 19.500V23',
+    attesa: S.attesa, conScelte: S.scelte.length > 0, senzaScelte: !S.scelte.length, scelteL: S.scelte.map((n) => ({ n, go: () => app.pensa(n) })), ascoltaGo: () => app.ascoltaVoce(), ascoltaSu: su, ascoltaN: su ? 'Ho finito di parlare' : 'Parla a K3', ascoltaP: su ? 'Ti ascolto' : S.ascolto ? 'Un momento' : 'Scrivi a K3', ascoltaBg: (su ? ACCESO : SPENTO).bg, ascoltaRing: (su ? ACCESO : SPENTO).ring, ascoltaD: su ? 'M8 8h10v10H8z' : 'M13 3a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 12.500a7 7 0 0 0 14 0M13 19.500V23',
     appL: (tab === 'app' ? S.appL : []).map(({ k, n, email }) => { const ap = S.appK === k; return { n, x: email || 'Non collegata', c: email ? '#8fc48c' : '#98b2da', d: T[k][0], si: !!email, no: !email && !ap, modulo: !email && ap, prova: chiede(T[k][2]), provaN: T[k][1], via: () => app.scollegaApp(k), apri: () => app.setState({ appK: k, appE: S.appE || S.email, appP: '', appV: false, appErr: '', avviso: '' }), collega: (e) => { e.preventDefault(); if (!S.occupato) app.collegaApp(k); }, emailN: 'Email di ' + n, passN: 'Password di ' + n, btn: S.occupato ? 'Controllo…' : 'Collega ' + n }; }),
     appE: S.appE, setAppE: campo('appE'), appP: S.appP, setAppP: campo('appP'), appErr: S.appErr, appT: S.appV ? 'text' : 'password', appVn: S.appV ? 'Nascondi' : 'Mostra', appVgo: () => app.setState({ appV: !S.appV }),
     uscL: [...S.uscite].sort((a, b) => a.d.localeCompare(b.d)).map((x) => { const n = mancano(x.d); return { n: x.n, c: n < 0 ? '#98b2da' : '#eef4ff', q: n === 0 ? 'oggi' : n === 1 ? 'domani' : n > 0 ? 'tra ' + n + ' giorni' : data(x.d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }), via: () => app.setState((s) => ({ uscite: s.uscite.filter((y) => y.id !== x.id) })) }; }), uscN: S.uscite.length ? '' : 'Nessuna',

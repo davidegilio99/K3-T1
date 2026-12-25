@@ -16,6 +16,7 @@ export default {
   },
 };
 
+const CONTROLLI = [1, 4, 12, 30]; // minuti dopo una scrittura in un'altra app
 const GIORNI = 180, MINUTO = 60000;
 const CHIAVI = ['stile', 'eye', 'indole', 'timbro', 'reg', 'extra', 'mem', 'log', 'conta', 'giorno', 'dalle', 'tMin', 'fine', 'dur', 'cuore', 'audio', 'fuso', 'timers', 'spesa', 'prom', 'idee', 'uso', 'carte', 'luogo', 'avvisi', 'fuoco', 'cMin', 'uscite', 'scontro'];
 const SUONI = { timer: ['allarme', 'allarme'], prom: ['ehi', 'guarda'], chiama: ['ehi', 'ehi'], campanello: ['pericolo', 'ehi'], mac: ['fatto', 'ecco'], mattino: ['ciao', 'guarda'], consigli: ['ehi', 'guarda'] }, TITOLI = { chiama: 'Qualcuno ti chiama', campanello: 'Campanello', mac: 'Il Mac ha finito' };
@@ -162,7 +163,7 @@ export class Casa extends DurableObject {
     return si({ domanda: frase, ...r, dati: cambi });
   }
   contesto(altro) { // tutto quello che gli strumenti possono usare
-    return { ora: Date.now(), tz: this.fuso(), chi: () => this.chi(), spargi: (...x) => this.spargi(...x), collegata: (k) => !!this.legame(k), datiApp: (k) => this.datiApp(k), dato: (k, d) => this.dato(k, d), metti: (k, v) => this.salva(k, v), scriviApp: (k, f) => this.scriviApp(k, f), annulla: () => this.annulla(), mattino: () => this.mattino(), elenco: (l) => this.elenco(l), detti: [], frase: '', ...altro };
+    return { ora: Date.now(), tz: this.fuso(), chi: () => this.chi(), spargi: (...x) => this.spargi(...x), collegata: (k) => !!this.legame(k), datiApp: (k) => this.datiApp(k), dato: (k, d) => this.dato(k, d), metti: (k, v) => this.salva(k, v), scriviApp: (k, f) => this.scriviApp(k, f), annulla: () => this.annulla(), mattino: () => this.mattino(), elenco: (l) => this.elenco(l), sospeso: (v) => { if (v !== undefined) return this.tieni('sospeso', v && { ...v, q: Date.now() }); const x = this.segreto('sospeso', null); return x && Date.now() - x.q < 10 * MINUTO ? x : null; }, detti: [], frase: '', ...altro };
   }
   async vocabolario() { // nomi e parole tue, per capire meglio la voce
     if (!this.voc || Date.now() - this.voc.q > 10 * MINUTO) { const P = await this.leggiApp('parvis'); this.voc = { q: Date.now(), l: (P?.cats || []).map((x) => x.name) }; }
@@ -180,10 +181,17 @@ export class Casa extends DurableObject {
       const w = await db.prepare('UPDATE data SET json = ?, updated = ? WHERE user_id = ? AND updated = ?').bind(JSON.stringify(D), Math.max(Date.now(), r.updated + 1), L.id, r.updated).run(); if (w.meta?.changes === 1) return { ...x, dati: D };
     } return { errore: APP[k].n + ' sta salvando altro: riprova tra poco.' };
   }
-  async scriviApp(k, f) { const r = await this.cambiaApp(k, f); if (r.x) { this.tieni('scritti', [...this.segreto('scritti', []), { k, id: r.x.id, q: Date.now(), t: r.testo }].slice(-30)); const q = Date.now(); this.sql.exec('INSERT INTO diario (id, q, o, t, m) VALUES (?, ?, ?, ?, ?)', 'r-' + caso(6), q, new Intl.DateTimeFormat('it', { timeZone: this.fuso(), hour: 'numeric', minute: '2-digit' }).format(q), r.testo, .6); this.spargi('app', JSON.stringify({ t: 'cambiato', da: 'cervello' })); } return r; }
+  async scriviApp(k, f) { const r = await this.cambiaApp(k, f); if (r.x) { this.tieni('scritti', [...this.segreto('scritti', []), { k, id: r.x.id, q: Date.now(), t: r.testo, x: r.x }].slice(-30)); await this.sveglia(); const q = Date.now(); this.sql.exec('INSERT INTO diario (id, q, o, t, m) VALUES (?, ?, ?, ?, ?)', 'r-' + caso(6), q, new Intl.DateTimeFormat('it', { timeZone: this.fuso(), hour: 'numeric', minute: '2-digit' }).format(q), r.testo, .6); this.spargi('app', JSON.stringify({ t: 'cambiato', da: 'cervello' })); } return r; }
   async annulla() {
     const l = this.segreto('scritti', []), u = l.at(-1); if (!u || Date.now() - u.q > 864e5) return 'Non ho registrato niente nelle ultime 24 ore.'; if (!this.legame(u.k)) return APP[u.k].n + ' non è più collegata.';
     let c = true; const r = await this.cambiaApp(u.k, (D) => { const w = u.k === 'parvis' ? 'tx' : 'logs', n = D[w].length; D[w] = D[w].filter((x) => x.id !== u.id); c = D[w].length < n; return {}; }); if (r.errore) return r.errore; this.tieni('scritti', l.slice(0, -1)); return c ? 'Annullato: ' + u.t : 'Non c’era già più: ' + u.t;
+  }
+  // Se Parvis era aperta su dati vecchi può coprire la spesa appena segnata. Nella prima mezz'ora K3 ricontrolla e, una volta sola, la rimette
+  async ricontrolla() {
+    const l = this.segreto('scritti', []), ora = Date.now(); let cambiato = false; for (const s of l) { const passi = CONTROLLI.filter((m) => s.q + m * MINUTO <= ora).length; if (passi <= (s.c || 0)) continue; s.c = passi; cambiato = true; if (s.rif || !s.x || !this.legame(s.k) || ora - s.q > 45 * MINUTO) continue;
+      let messo = false; try { await this.cambiaApp(s.k, (D) => { const w = s.k === 'parvis' ? 'tx' : 'logs'; messo = false; if (!Array.isArray(D[w]) || D[w].some((y) => y.id === s.id)) return { errore: 'c’è' }; D[w].push(s.x); messo = true; return {}; }); } catch (e) { console.warn('Ricontrollo', e?.message); continue; }
+      if (messo) { s.rif = 1; await this.notifica({ tit: 'Registrazione rimessa', testo: s.t + ' ' + APP[s.k].n + ' l’aveva coperta con dati vecchi. Se l’avevi tolta tu, toglila di nuovo.', tag: s.id }); } }
+    if (cambiato) { const vive = this.segreto('scritti', []); this.tieni('scritti', vive.map((v) => l.find((x) => x.id === v.id) ?? v)); }
   }
   spariti(k, D) { // Parvis salva tutto in blocco: se era aperta su dati vecchi può coprire una spesa. Meglio dirlo
     const l = this.segreto('scritti', []), w = k === 'parvis' ? 'tx' : 'logs', ora = Date.now(); if (!Array.isArray(D?.[w])) return ''; const via = l.filter((x) => x.k === k && ora - x.q < 3 * 864e5 && !D[w].some((y) => y.id === x.id)); if (!via.length) return ''; this.tieni('scritti', l.filter((x) => !via.includes(x)));
@@ -242,10 +250,12 @@ export class Casa extends DurableObject {
   primaVolta(id) { if (this.uno('SELECT id FROM mandati WHERE id = ?', id)) return false; this.sql.exec('INSERT INTO mandati VALUES (?, ?)', id, Date.now()); return true; }
   async sveglia() { // la prossima cosa in scadenza
     const ora = Date.now(), tz = this.fuso(), l = this.dato('timers', []).map((t) => t.fine).filter((q) => q > ora); for (const p of this.dato('prom', [])) if (!p.v) { const q = occorrenze(p, ora, tz).dopo; if (q) l.push(q); }
+    for (const s of this.segreto('scritti', [])) if (!s.rif && s.x) for (const m of CONTROLLI) if (s.q + m * MINUTO > ora) l.push(s.q + m * MINUTO);
     for (const x of this.orari(ora, tz)) if (this.vuole(x.k)) l.push(x.q > ora ? x.q : piuGiorni(x.q, 1, tz));
     if (l.length) await this.ctx.storage.setAlarm(Math.min(...l)); else await this.ctx.storage.deleteAlarm();
   }
   async alarm() {
+    await this.ricontrolla();
     const ora = Date.now() + 500, tz = this.fuso(), da = ora - 15 * MINUTO, l = [];
     for (const t of this.dato('timers', [])) if (t.fine <= ora && t.fine > da && this.primaVolta(t.id)) l.push(['timer', t.c === 'lavoro' ? 'Concentrazione finita' : t.c === 'pausa' ? 'Pausa finita' : t.n || 'Timer finito', t.c === 'lavoro' ? 'Alzati un attimo.' : t.c ? 'Quando vuoi, si riparte.' : 'Tempo scaduto.', t.id]);
     for (const p of this.dato('prom', [])) if (!p.v) { const q = occorrenze(p, ora, tz).prima; if (q && q > da && q > (p.fatto || 0) && this.primaVolta(p.id + q)) { l.push(['prom', p.t, 'Promemoria', p.id]); if (this.vuole('prom')) this.suona('prom', p.t); } }

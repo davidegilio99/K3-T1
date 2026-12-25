@@ -172,7 +172,7 @@ class App extends Component {
   parla(s, come) {
     s = s.trim(); if (!s) return; const q = (come ?? s).toLowerCase(); let r;
     if (!come) for (const x of this.state.mem) { const g = regolaDi(x); if (g && q.includes(g.se)) return this.parla(s, g.fa); }
-    if (!come && daPensare(s, 0)) return this.pensa(s); const fatto = this.esegui(s, come ?? s); if (fatto) { this.piu('parole'); this.setState((x) => ({ log: [...x.log, { io: s, p: fatto[1], t: fatto[2], e: fatto[0] }].slice(-60), testo: '' }), () => { if (this.eLog) this.eLog.scrollTop = 1e5; }); return; }
+    if (!come && (this.state.scelte.length || daPensare(s, 0))) return this.pensa(s); const fatto = this.esegui(s, come ?? s); if (fatto) { this.piu('parole'); this.setState((x) => ({ log: [...x.log, { io: s, p: fatto[1], t: fatto[2], e: fatto[0] }].slice(-60), testo: '' }), () => { if (this.eLog) this.eLog.scrollTop = 1e5; }); return; }
     if (!come && !(this.K && this.K.k3_stato(3)) && !Object.values(this.state.extra).some((w) => w[2] && q.includes(w[2].toLowerCase())) && daPensare(s, 1)) return this.pensa(s);
     this.piu(/ciao|ehi/.test(q) ? 'saluti' : /carezz|coccol/.test(q) ? 'carezze' : 'parole');
     const male = /stupid|brutt|cattiv|scem|odio|zitto|inutile/.test(q), v = male ? -1 : /carezz|coccol|ti amo|voglio bene/.test(q) ? 1 : /brav|grazie|scusa|perdon/.test(q) ? .8 : /ciao|ehi|buon|come stai/.test(q) ? .4 : 0; // il tono cambia umore e confidenza

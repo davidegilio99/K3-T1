@@ -181,9 +181,11 @@
 <sc-if value="{{attesa}}"><div style="display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px 10px; align-items: start; flex: none"><span class="lb" style="padding-top: 3px; color: #9cc4ff">Tu</span><span style="font-size: 17px">{{attesa}}</span><span class="lb" style="padding-top: 3px; color: #d6a046">K3</span><span class="pensa" style="color: #98b2da">Ci sta pensando</span></div></sc-if>
 </div>
 <sc-if value="{{logVuoto}}"><p style="margin: 0; color: #98b2da">Scrivigli come parli: «pasta 9, forno 25», «è finito il latte», «ricordami di chiamare Luca domani alle 18», «segna: ritornello più lento», «vado via». E naturalmente saluti e carezze.</p></sc-if>
-<div class="k3s" style="display: flex; gap: 8px; overflow-x: auto; margin: 0 -24px; padding: 0 24px; flex: none">
+<sc-if value="{{avviso}}"><p role="alert" style="margin: 0; flex: none; font-size: 15px; color: #e9a06a">{{avviso}}</p></sc-if>
+<sc-if value="{{conScelte}}"><div style="display: flex; flex-wrap: wrap; gap: 8px; flex: none; max-height: 152px; overflow-y: auto"><sc-for list="{{scelteL}}" as="f"><button class="pl p1" onClick="{{f.go}}" style="height: 44px; padding: 0 16px">{{f.n}}</button></sc-for></div></sc-if>
+<sc-if value="{{senzaScelte}}"><div class="k3s" style="display: flex; gap: 8px; overflow-x: auto; margin: 0 -24px; padding: 0 24px; flex: none">
 <sc-for list="{{frasi}}" as="f"><button class="pl rb" onClick="{{f.go}}" style="flex: none; height: 44px; padding: 0 18px 0 22px">{{f.n}}</button></sc-for>
-</div>
+</div></sc-if>
 <form onSubmit="{{invia}}" style="display: flex; gap: 8px; flex: none"><button class="pl" type="button" onClick="{{ascoltaGo}}" aria-label="{{ascoltaN}}" aria-pressed="{{ascoltaSu}}" style="flex: none; width: 50px; height: 50px; padding: 0; display: grid; place-items: center; background: {{ascoltaBg}}; box-shadow: {{ascoltaRing}}"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ascoltaD}}"></path></svg></button><input class="fd" type="text" id="scriviK3" aria-label="Messaggio per K3" placeholder="{{ascoltaP}}" value="{{testo}}" onChange="{{scrivi}}" autocomplete="off" style="flex: 1; min-width: 0"><button class="pl p1" type="submit" style="width: 84px; height: 50px">Invia</button></form>
 </sc-if>
 <sc-if value="{{is.testa}}">

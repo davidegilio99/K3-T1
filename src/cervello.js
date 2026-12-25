@@ -1,6 +1,6 @@
 // Il cervello di K3: capisce la frase, usa gli strumenti e decide faccia, suoni e che cosa mostrare.
 // `casa` è il Durable Object (src/worker.js): dà accesso a dati, collegamenti e modelli.
-import { bilancio, servizio, uscite, meteo, enciclopedia, calcola, daLocale, giorniA, dataTxt, giorni, qui, giornoK, aggiungiSpesa, aggiungiOre, rimeIt, rimeEn, regole } from './fonti.js';
+import { eur, bilancio, servizio, uscite, meteo, enciclopedia, calcola, daLocale, giorniA, dataTxt, giorni, qui, giornoK, aggiungiSpesa, aggiungiOre, rimeIt, rimeEn, regole } from './fonti.js';
 import { scheda } from '../app/scheda.js';
 import { diretto, numeriDetti } from '../app/capisce.js';
 import { tira, VUOTO, mettiInScontro, toglieDaScontro, prossimo, schedaTurno } from '../app/gioco.js';
@@ -42,7 +42,11 @@ const STRUMENTI = {
   enciclopedia: { ...S('Cerca un fatto su Wikipedia in italiano: persone, luoghi, storia, scienza, musica.', { voce: s('argomento da cercare') }, ['voce']), fa: (c, a) => enciclopedia(txt(a.voce, 100)) },
   calcola: { ...S('Fa un calcolo esatto.', { espressione: s('per esempio (120*3)/7 oppure 15%*80') }, ['espressione']), fa: async (c, a) => { const v = calcola(a.espressione); if (v == null) return { testo: 'Espressione non valida' }; const x = v.toLocaleString('it-IT', { maximumFractionDigits: 4 }); return { testo: a.espressione + ' = ' + x, scheda: scheda('numero', { tit: 'Risultato', val: x, sub: txt(a.espressione, 30) }) }; } },
   spesa_fatta: { ...S('Registra in Parvis una spesa che l’utente dice di aver GIÀ fatto. Mai per spese ipotetiche o future, mai con un importo che non ha detto lui.', { importo: n('euro'), nota: s('per che cosa, breve'), categoria: s('nome di una categoria di Parvis, se è chiara'), data: s('AAAA-MM-GG, solo se non è oggi') }, ['importo', 'nota']), app: 'parvis', fa: async (c, a) => {
-    if (!c.detti.includes(Math.round(+a.importo * 100) / 100)) return { testo: 'L’utente non ha detto questo importo: chiediglielo.' }; const r = await c.scriviApp('parvis', (D) => aggiungiSpesa(D, { ...a, data: a.data || giornoFa(c, a.fa) }, c.ora, c.tz)); if (r.errore) return { testo: r.errore, dubbio: r.dubbio };
+    if (!(+a.importo > 0)) { c.sospeso({ nota: a.nota || '', fa: a.fa || 0 }); return { testo: 'Quanto hai speso, e per che cosa?', chiede: true }; }
+    if (!c.detti.includes(Math.round(+a.importo * 100) / 100)) return { testo: 'L’utente non ha detto questo importo: chiediglielo.' }; let r = await c.scriviApp('parvis', (D) => aggiungiSpesa(D, { ...a, data: a.data || giornoFa(c, a.fa) }, c.ora, c.tz)); if (r.dubbio) { // si prova a capirla dal senso, in fretta; se non è chiara si chiede con i pulsanti
+      const k = await sceglieCategoria(c, a.nota, r.categorie); if (k) r = await c.scriviApp('parvis', (D) => aggiungiSpesa(D, { ...a, categoria: k, data: a.data || giornoFa(c, a.fa) }, c.ora, c.tz));
+      if (r.dubbio) { c.sospeso({ importo: a.importo, nota: a.nota || '', data: a.data || '', fa: a.fa || 0 }); return { testo: `In quale categoria metto ${eur(a.importo)}` + (a.nota ? ' (' + a.nota + ')' : '') + '?', chiede: true, scelte: r.categorie.slice(0, 14) }; } }
+    if (r.errore) return { testo: r.errore };
     const f = r.c.kind === 'fun' ? bilancio(r.dati, { cosa: 'sfizi' }, c.ora, c.tz) : bilancio(r.dati, { cosa: 'categoria', categoria: r.c.name }, c.ora, c.tz); return { testo: r.testo + ' ' + f.testo, scheda: f.scheda, fatto: true }; } },
   ore_servizio: { ...S('Registra in Servizio di campo ore di servizio che l’utente dice di aver GIÀ fatto.', { ore: n('ore, anche decimali: un’ora e mezza è 1.5'), data: s('AAAA-MM-GG, solo se non è oggi') }, ['ore']), app: 'servizio', fa: async (c, a) => {
     if (!c.detti.length && !/mezz/i.test(c.frase)) return { testo: 'L’utente non ha detto quante ore: chiediglielo.' }; const r = await c.scriviApp('servizio', (D) => aggiungiOre(D, { ...a, data: a.data || giornoFa(c, a.fa) }, c.ora, c.tz)); if (r.errore) return { testo: r.errore }; const f = servizio(r.dati, {}, c.ora, c.tz); return { testo: r.testo + ' ' + f.testo, scheda: f.scheda, fatto: true }; } },
@@ -64,6 +68,9 @@ const STRUMENTI = {
 const giornoFa = (c, k) => +k > 0 ? giornoK(qui(c.ora - k * 864e5, c.tz)) : '';
 export { STRUMENTI };
 const elencoStrumenti = Object.entries(STRUMENTI).map(([name, { description, parameters }]) => ({ type: 'function', function: { name, description, parameters } }));
+async function sceglieCategoria(c, nota, l) {
+  if (!c.ai || !nota) return ''; try { const r = await attesa(c.ai.run(MODELLI[0], { messages: [{ role: 'user', content: `Categorie di spesa: ${l.join(' | ')}\nSpesa: "${txt(nota, 60)}"\nRispondi solo con il nome della categoria più adatta, copiato identico. Se nessuna è chiaramente adatta rispondi NO.` }], max_tokens: 30, temperature: 0, chat_template_kwargs: { enable_thinking: false } }), 7000), t = txt(r?.choices?.[0]?.message?.content ?? r?.response, 60).replace(/["«».]/g, '').toLowerCase(); return l.find((x) => x.toLowerCase() === t) || ''; } catch (e) { console.warn('Categoria', e?.message); return ''; }
+}
 export async function usa(c, nome, a) {
   const k = Object.hasOwn(STRUMENTI, nome) && STRUMENTI[nome]; if (!k) return { testo: 'Strumento inesistente' };
   if (k.app && !c.collegata(k.app)) return { testo: 'App non collegata. L’utente la collega in Strumenti, Le tue app.', manca: k.app };
@@ -73,9 +80,9 @@ export async function usa(c, nome, a) {
 // ---------------------------------------------------------------- modelli
 const attesa = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Error('tempo scaduto')), ms); })]).finally(() => clearTimeout(t)); };
 const finita = (e) => /4006|neuron|allocation|quota/i.test(String(e?.message || e));
-async function chiama(ai, messages, tools) {
-  let ult; for (const m of MODELLI) { try {
-    const r = await attesa(ai.run(m, { messages, ...(tools && { tools }), max_tokens: 1100, temperature: .7, ...(m.includes('gemma') && { chat_template_kwargs: { enable_thinking: false } }) }), 22000), g = r?.choices?.[0]?.message;
+async function chiama(ai, messages, tools, fine) {
+  let ult; for (const m of MODELLI) { const resta = fine - Date.now(); if (resta < 2000) throw ult ?? Error('tempo scaduto'); try {
+    const r = await attesa(ai.run(m, { messages, ...(tools && { tools }), max_tokens: 1100, temperature: .7, ...(m.includes('gemma') && { chat_template_kwargs: { enable_thinking: false } }) }), Math.min(15000, resta)), g = r?.choices?.[0]?.message;
     const usi = (g?.tool_calls ?? r?.tool_calls ?? []).map((t, i) => { const f = t.function ?? t; let a = f.arguments ?? {}; if (typeof a === 'string') try { a = JSON.parse(a); } catch { a = {}; } return { id: t.id || 'u' + i, name: f.name, a }; }).filter((t) => t.name), testo = g ? g.content : r?.response;
     if (usi.length || testo) return { usi, testo: typeof testo === 'string' ? testo : JSON.stringify(testo ?? '') }; ult = Error('risposta vuota');
   } catch (e) { ult = e; console.warn('Modello', m, e?.message); if (finita(e)) break; } } throw ult;
@@ -102,21 +109,26 @@ function leggi(t) { const m = /\{[\s\S]*\}/.exec(t || ''); if (m) try { const o 
 
 // ---------------------------------------------------------------- dalla frase alla risposta
 export async function pensa(c, frase, storia = []) {
-  let sch = null, timer = false, fatti = []; const tieni = (r) => { if (r.scheda) sch = r.scheda; if (r.timer) timer = true; };
+  let sch = null, timer = false, scelte = null, fatti = []; const tieni = (r) => { if (r.scheda) sch = r.scheda; if (r.timer) timer = true; if (r.scelte) scelte = r.scelte; };
   c.frase = frase; c.detti = [frase, ...storia.slice(-2).map((x) => x.io)].flatMap(numeriDetti);
-  const d = diretto(frase), r0 = d && await usa(c, ...d); if (d?.[0] === 'spesa_fatta') c.detti.push(d[1].importo);
-  if (d && !(r0.dubbio && c.ai)) { const r = r0; if (r.manca) return componi({ testo: 'Prima collegami ' + (r.manca === 'parvis' ? 'Parvis' : 'Servizio di campo') + ': Strumenti, Le tue app.', schermo: 'App da collegare', emozione: 'curioso', frase: ['domanda'] }, null); tieni(r); const t = sch?.tono, st = d[0] === 'mattino' ? ['felice', ['ciao', 'guarda']] : d[0] === 'dadi' ? r.critico ? ['entusiasta', ['wow', 'felice'], 'balla'] : r.nullo ? ['triste', ['uffa', 'triste'], 'nega'] : ['furbo', una(['~2', 'ecco'], ['ecco'], ['guarda'])] : r.fatto && t !== 'male' ? ['felice', ['fatto', 'guarda'], 'annuisci'] : ['annulla', 'iniziativa', 'rime'].includes(d[0]) ? ['curioso', una(['fatto'], ['ecco'])] : null; if (st) return componi({ testo: r.testo, schermo: sch ? '' : r.testo, emozione: st[0], frase: st[1], mossa: st[2] }, sch); return componi({ testo: r.testo, schermo: sch ? '' : r.testo, emozione: !sch ? 'curioso' : t === 'male' ? una('triste', 'spaventato') : t === 'attento' ? una('pensieroso', 'curioso') : una('felice', 'curioso', 'furbo'), frase: !sch ? ['boh'] : t === 'male' ? una(['uffa', 'guarda'], ['pericolo']) : t === 'attento' ? una(['penso', 'guarda'], ['~2', 'guarda']) : una(['guarda'], ['ecco', 'guarda'], ['~2', 'ecco']) }, sch); }
+  let d = diretto(frase); const sp = c.sospeso(); // aveva chiesto lui: quanto, o in quale categoria
+  if (sp) { c.sospeso(null); const f = frase.replace(/^(?:mettil[ao]|segnal[ao]|in|nella|nel|categoria|e|la|il|su|\s)+\s+/i, '').replace(/[.!?]+$/, '').trim();
+    if (/^(?:annulla|niente|lascia stare|lascia perdere|no)$/i.test(f)) return componi({ testo: 'Va bene, non segno niente.', emozione: 'neutro', frase: ['si'] }, null);
+    if (sp.importo && (!d || d[0] === 'spesa_fatta' && !d[1].importo)) { c.detti.push(sp.importo); const r = await usa(c, 'spesa_fatta', { ...sp, categoria: f }); if (r.fatto) d = r; else if (r.scelte && f.split(' ').length < 4) d = r; else d = diretto(frase); }
+    else if (!sp.importo && !d) { const e = diretto('ho speso ' + frase); if (e?.[0] === 'spesa_fatta' && e[1].importo) d = ['spesa_fatta', { ...e[1], nota: e[1].nota || sp.nota }]; } }
+  if (Array.isArray(d) && d[0] === 'spesa_fatta') c.detti.push(d[1].importo); const r0 = d && (Array.isArray(d) ? await usa(c, ...d) : d); if (d && !Array.isArray(d)) d = ['spesa_fatta', {}];
+  if (d) { const r = r0; if (r.chiede) return { ...componi({ testo: r.testo, schermo: r.testo, emozione: 'curioso', frase: ['domanda'] }, null), scelte: r.scelte || [] }; if (r.manca) return componi({ testo: 'Prima collegami ' + (r.manca === 'parvis' ? 'Parvis' : 'Servizio di campo') + ': Strumenti, Le tue app.', schermo: 'App da collegare', emozione: 'curioso', frase: ['domanda'] }, null); tieni(r); const t = sch?.tono, st = d[0] === 'mattino' ? ['felice', ['ciao', 'guarda']] : d[0] === 'dadi' ? r.critico ? ['entusiasta', ['wow', 'felice'], 'balla'] : r.nullo ? ['triste', ['uffa', 'triste'], 'nega'] : ['furbo', una(['~2', 'ecco'], ['ecco'], ['guarda'])] : r.fatto && t !== 'male' ? ['felice', ['fatto', 'guarda'], 'annuisci'] : ['annulla', 'iniziativa', 'rime'].includes(d[0]) ? ['curioso', una(['fatto'], ['ecco'])] : null; if (st) return componi({ testo: r.testo, schermo: sch ? '' : r.testo, emozione: st[0], frase: st[1], mossa: st[2] }, sch); return componi({ testo: r.testo, schermo: sch ? '' : r.testo, emozione: !sch ? 'curioso' : t === 'male' ? una('triste', 'spaventato') : t === 'attento' ? una('pensieroso', 'curioso') : una('felice', 'curioso', 'furbo'), frase: !sch ? ['boh'] : t === 'male' ? una(['uffa', 'guarda'], ['pericolo']) : t === 'attento' ? una(['penso', 'guarda'], ['~2', 'guarda']) : una(['guarda'], ['ecco', 'guarda'], ['~2', 'ecco']) }, sch); }
   if (!c.ai) return componi({ testo: 'Il cervello non è ancora acceso su Cloudflare.', schermo: 'Cervello spento', emozione: 'confuso', frase: ['boh'] }, null);
   const M = [{ role: 'system', content: istruzioni(c) }, ...storia.slice(-6).flatMap((x) => [{ role: 'user', content: txt(x.io, 300) }, { role: 'assistant', content: JSON.stringify({ testo: txt(x.t, 300) }) }]), { role: 'user', content: frase }];
   let ult = '';
   try { for (let giro = 0; giro < 5; giro++) {
-    const r = await chiama(c.ai, M, giro < 4 ? elencoStrumenti : null); ult = r.testo; if (!r.usi.length || giro === 4) break;
+    const r = await chiama(c.ai, M, giro < 4 ? elencoStrumenti : null, c.ora + 42000); ult = r.testo; if (!r.usi.length || giro === 4) break;
     M.push({ role: 'assistant', content: r.testo || '', tool_calls: r.usi.slice(0, 5).map((u) => ({ id: u.id, type: 'function', function: { name: u.name, arguments: JSON.stringify(u.a) } })) });
     for (const u of r.usi.slice(0, 5)) { const x = await usa(c, u.name, u.a); tieni(x); fatti.push(x.testo); M.push({ role: 'tool', tool_call_id: u.id, name: u.name, content: txt(x.testo, 2200) }); }
   } } catch (e) { console.error('Cervello', e?.message);
     if (fatti.length) return componi({ testo: fatti.join('. '), schermo: sch ? '' : fatti.at(-1), emozione: 'neutro', frase: ['fatto'] }, sch, timer); // le azioni sono state fatte: si dice quali
     return componi(finita(e) ? { testo: 'Per oggi ho finito la quota gratuita di IA: riparte all’1 di notte (alle 2 con l’ora legale). Timer, spesa, bilancio e servizio funzionano lo stesso.', schermo: 'Sono stanco, a domani', emozione: 'assonnato', frase: ['sonno'] } : { testo: 'Il cervello non risponde. Riprova tra poco.', schermo: 'Non riesco a pensare', emozione: 'confuso', frase: ['errore'] }, null); }
-  const o = leggi(ult), z = componi(o, sch, timer); if (c.voce && o.capito) z.capito = txt(o.capito, 300); return z;
+  const o = leggi(ult), z = componi(o, sch, timer); if (scelte) z.scelte = scelte; if (c.voce && o.capito) z.capito = txt(o.capito, 300); return z;
 }
 export function componi(r, sch, timer) { // comandi pronti per il motore, uguali per il droide e per quello virtuale
   const emo = EMO.includes(r.emozione) ? r.emozione : 'curioso', fr = (Array.isArray(r.frase) ? r.frase : [r.frase]).map(String).filter((x) => PAR.includes(x) || /^[~^][1-8]$/.test(x) || /^\d{1,2}$/.test(x)).slice(0, 4), frase = fr.length ? fr : ['~3'], testo = txt(r.testo || r.schermo, 900); let sm = txt(r.schermo, 110); if (!sm && !sch && !timer && testo && testo.length <= 110) sm = testo;

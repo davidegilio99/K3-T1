@@ -62,7 +62,7 @@ Il piano gratuito dà 10.000 Neuroni al giorno: finiti quelli, tutto ciò che no
 | `POST /api/ascolta` corpo WAV mono 16 kHz | trascrive e risponde come sopra (`domanda` è la frase capita). Con `?solo` dà solo `{frase}` |
 
 L'app usa la sessione, il droide `Authorization: Bearer <chiave>`.
-Le altre app si collegano in Strumenti, Le tue app, con le loro credenziali: K3 conserva solo il numero dell'account. Legge, e aggiunge una voce solo quando glielo dici («ho speso 12 euro per la pizza», «segna due ore di servizio»); «annulla» toglie l'ultima. L'importo viene accettato solo se compare nella frase. Se Parvis, aperta su dati vecchi, copre una spesa appena segnata, K3 se ne accorge entro sera e lo dice.
+Le altre app si collegano in Strumenti, Le tue app, con le loro credenziali: K3 conserva solo il numero dell'account. Legge, e aggiunge una voce solo quando glielo dici («ho speso 12 euro per la pizza», «segna due ore di servizio»); «annulla» toglie l'ultima. L'importo viene accettato solo se compare nella frase. Se Parvis, aperta su dati vecchi, copre una spesa appena segnata, K3 ricontrolla dopo 1, 4, 12 e 30 minuti, la rimette una volta sola e avvisa. Se la categoria non è chiara la risposta contiene `scelte`, che l'app mostra come pulsanti.
 
 Da solo parla due volte al giorno al massimo: riassunto del mattino (ora in Strumenti, Avvisi) e un consiglio alle 18:30, solo se serve. Il codice è in `mattino` e `consiglio`, `src/fonti.js`. Cue tiene i dati sul telefono, quindi si importa il suo backup.
 

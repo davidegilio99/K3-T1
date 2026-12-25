@@ -91,7 +91,7 @@ export function aggiungiSpesa(S, { importo, nota = '', categoria = '', data = ''
   if (!S?.settings || !Array.isArray(S.tx) || !Array.isArray(S.cats)) return { errore: 'In Parvis non ci sono ancora dati.' };
   const v = Math.round(+importo * 100) / 100, g = /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : giornoK(qui(t, tz)); if (!(v > 0) || v > 100000) return { errore: 'Manca l’importo.' }; if (giorniA(g, t, tz) > 0) return { errore: 'Quella data non è ancora arrivata.' };
   if ((S.reports || []).some((r) => g >= r.start && g <= r.end)) return { errore: 'Quel mese in Parvis è già chiuso: aggiungila da lì.' };
-  const c = indovinaCategoria(S, nota, categoria); if (!c) return { errore: 'Non so in che categoria metterla. Le categorie sono: ' + scegli(S).map((x) => x.name).join(', ') + '. Scegli quella giusta o chiedi all’utente.', dubbio: true };
+  const c = indovinaCategoria(S, nota, categoria); if (!c) return { errore: 'Non so in che categoria metterla. Le categorie sono: ' + scegli(S).map((x) => x.name).join(', ') + '. Scegli quella giusta o chiedi all’utente.', dubbio: true, categorie: scegli(S).map((x) => x.name) };
   const x = { id: nuovoId(), date: g, note: String(nota).trim().slice(0, 60), ts: t, type: 'out', amount: v, cat: c.id }; S.tx.push(x); return { x, testo: `Segnati ${eur(v)} in ${c.name}` + (x.note ? ', ' + x.note : '') + '.', c };
 }
 export function aggiungiOre(S, { ore: h, data = '' }, t, tz) {
