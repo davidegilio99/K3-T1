@@ -17,3 +17,15 @@ export const tavolozza = (scelta) => {
     luce: chiaro ? '0 0 0 0 transparent' : `0 0 3px 1px ${misto(vivo, '#ffffff', .4)}, 0 0 9px 2px ${vivo}`, ombra: chiaro ? 'rgba(40,36,28,.22)' : 'rgba(0,0,0,.6)', premi: chiaro ? '.93' : '1.35' };
 };
 export const colora = (scelta) => { const v = tavolozza(scelta), s = document.documentElement.style; for (const k in v) if (k !== 'chiaro') s.setProperty('--' + k, v[k]); s.colorScheme = v.chiaro ? 'light' : 'dark'; document.querySelector('meta[name=theme-color]')?.setAttribute('content', v.f); return v; };
+
+// ---- schermo di K3: ogni armonia ha un tono profondo e uno acceso della stessa famiglia; le emozioni li variano appena
+export const ARMONIE = { blu: ['Blu', '#1a5fdc', '#96dcff'], turchese: ['Turchese', '#0b8590', '#a4f7e0'], verde: ['Verde', '#1f8a48', '#c6f2a4'], giallo: ['Giallo', '#bd8510', '#fff0a0'], arancio: ['Arancio', '#cf5314', '#ffcf86'], rosso: ['Rosso', '#bd1a24', '#ffa27c'], rosa: ['Rosa', '#c4316f', '#ffc0cc'], viola: ['Viola', '#643ad2', '#dcb6ff'], avorio: ['Avorio', '#7d7362', '#fbf1da'] };
+const inHsl = (h) => { const [r, g, b] = rgb(h).map((v) => v / 255), M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m, l = (M + m) / 2; return [d ? (M === r ? 60 * (g - b) / d + 360 : M === g ? 120 + 60 * (b - r) / d : 240 + 60 * (r - g) / d) % 360 : 40, d ? d / (1 - Math.abs(2 * l - 1)) : 0, l]; };
+const daHsl = (h, s, l) => { const f = (n) => { const k = (n + h / 30) % 12; return 255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }; return hex([f(0), f(8), f(4)]); };
+// da un colore qualsiasi: il profondo resta suo, l'acceso scivola di poco verso la luce più vicina (giallo o ciano), come fa un fosforo vero
+export const armonia = (c) => {
+  const [h, s] = inHsl(c), meta = h < 60 || h >= 330 ? 48 : h < 150 ? 95 : h < 190 ? 165 : h < 250 ? 198 : 275, d = ((meta - h + 540) % 360) - 180, a = (h + Math.max(-26, Math.min(26, d * .6)) + 360) % 360;
+  let p = daHsl(h, Math.min(.86, s), .44); for (let l = .44; luce(p) > .3 && l > .2; l -= .02) p = daHsl(h, Math.min(.86, s), l); for (let l = .44; luce(p) < .07 && l < .62; l += .02) p = daHsl(h, Math.min(.86, s), l);
+  return [p, daHsl(a, Math.min(1, s * 1.15), .81)];
+};
+export const toniDi = (x) => ARMONIE[x] ? ARMONIE[x].slice(1) : buono(x) ? armonia(x) : null;

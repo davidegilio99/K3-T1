@@ -11,6 +11,7 @@ static float mix(float a, float b, float t) { return a + (b - a) * t; }
 static uint32_t rs = 1;
 static float rnd() { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return (rs & 0xffffff) / 16777216.f; }
 static float lun(float x, float y) { return sqrtf(x * x + y * y); }
+static bool tono = false; static uint32_t tonP = 0x1a64dc, tonA = 0x96dcff, tonV = 0; static float tR[3] = {0, 0, 0}; // armonia scelta: tono profondo e tono acceso
 static double now = 0; // millisecondi dall'accensione
 
 // ---------------------------------------------------------------- emozioni
@@ -395,6 +396,7 @@ void k3_cmd(const char *j) {
     if (str(j, "timbro", s, sizeof s)) cfg.timbro = !strcmp(s, "puro") ? PURO : !strcmp(s, "ruvido") ? RUVIDO : !strcmp(s, "fischio") ? FISCHIO : METALLICO;
     if (str(j, "stile", s, sizeof s)) { static const char *S[] = {"fessure", "ottiche", "visore", "nucleo", "matrice", "prima", "nebulosa", "iride", "buconero", "campo", "onda", "sfera", "plancia"}; for (int i = 0; i < 13; i++) if (!strcmp(s, S[i])) stile = i; }
     if (str(j, "colore", s, sizeof s) && *s == '#') cfg.col = (uint32_t)strtoul(s + 1, nullptr, 16);
+    if (str(j, "toni", s, sizeof s)) { tono = *s == '#' && strlen(s) >= 15 && s[8] == '#'; if (tono) { tonP = (uint32_t)strtoul(s + 1, nullptr, 16) & 0xffffff; tonA = (uint32_t)strtoul(s + 9, nullptr, 16) & 0xffffff; } } // "#profondo #acceso", oppure "" per i colori di serie
     if (str(j, "indole", s, sizeof s)) { cfg.fifone = !strcmp(s, "fifone"); cfg.brontolone = !strcmp(s, "brontolone"); cfg.affettuoso = !strcmp(s, "affettuoso"); }
     cfg.tono = clampf(numr(j, "tono", cfg.tono), -12, 12); cfg.vel = clampf(numr(j, "vel", cfg.vel * 100), 60, 160) / 100; cfg.vol = clampf(numr(j, "vol", cfg.vol * 100), 0, 100) / 100; cfg.chiac = clampf(numr(j, "chiac", cfg.chiac), 0, 10); cfg.sonno = clampf(numr(j, "sonno", cfg.sonno), 1, 30);
   }
@@ -660,6 +662,14 @@ static const Campo CAM[NEMO] = {
   {.22f, 1.3f, .18f, 0, 0, .22f, 0, 0, 0, .85f, .8f, .2f, 0x0c8878, 0x9cf4dc}, {.07f, .6f, 0, 0, 0, 0, 0, 0, .14f, .8f, .16f, 0, 0x3c5a8c, 0x90a8c8}, {.36f, 1.2f, .45f, .40f, 0, 0, .15f, 0, -.05f, 1.25f, 1.3f, 0, 0xe88c14, 0xfff2b0}, {.16f, .9f, .16f, 0, 0, 0, .25f, 0, .05f, .75f, .45f, .25f, 0x7a48b8, 0xecc4f0},
   {.03f, 1, -.12f, 0, .10f, 0, 0, 0, .08f, .9f, .3f, .3f, 0x9a3430, 0xd88878}, {.26f, 1.4f, .10f, .24f, 0, 0, .35f, 0, 0, 1.1f, 1.4f, 0, 0xe06018, 0xffd890},
 };
+// ---- armonie: due toni della stessa famiglia scelti dall'utente. Ogni emozione li scalda, li raffredda, li spegne o li accende un poco, senza uscirne
+static void inHsv(uint32_t c, float *h) { float r = (c >> 16 & 255) / 255.f, g = (c >> 8 & 255) / 255.f, b = (c & 255) / 255.f, M1 = fmaxf(r, fmaxf(g, b)), d = M1 - fminf(r, fminf(g, b)); h[2] = M1; h[1] = M1 > 0 ? d / M1 : 0; h[0] = d < 1e-4f ? 0 : M1 == r ? 60 * (g - b) / d : M1 == g ? 120 + 60 * (b - r) / d : 240 + 60 * (r - g) / d; if (h[0] < 0) h[0] += 360; }
+static uint32_t daHsv(float h, float s, float v) { h = fmodf(h + 720, 360) / 60; int i = (int)h; float f = h - i, p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f)), r = i == 0 || i == 5 ? v : i == 1 ? q : i == 4 ? t : p, g = i == 1 || i == 2 ? v : i == 0 ? t : i == 3 ? q : p, b = i == 3 || i == 4 ? v : i == 2 ? t : i == 5 ? q : p; return (uint32_t)(r * 255) << 16 | (uint32_t)(g * 255) << 8 | (uint32_t)(b * 255); }
+static void toniDi(int e, uint32_t &p, uint32_t &a) {
+  p = tonP; a = tonA; if (e == NEUTRO) return; float P[3], A[3], O[3], C[3]; inHsv(p, P); inHsv(a, A); inHsv(CAM[e].c0, O); inHsv(CAM[e].c1, C);
+  float d = fmodf(O[0] - P[0] + 540, 360) - 180, g = clampf(d * .3f, -15, 15), ks = clampf(O[1] / .85f, .6f, 1.12f), kv = clampf(O[2] / .84f, .72f, 1.14f);
+  p = daHsv(P[0] + g, fminf(1, P[1] * ks), fminf(1, P[2] * kv)); a = daHsv(A[0] + g * .8f, fminf(1, A[1] * mix(1, ks, .6f)), fminf(1, A[2] * clampf(C[2], .74f, 1)));
+}
 static Campo K = {0, 1, 0, 0, 0, 0, 0, 0, 0, 0, .5f, 0, 0, 0}; static float cT = 0, cR[6] = {20, 80, 200, 143, 212, 255}, cOnda = 9, cX = 0, cB = 0, cAsc = 0; static int cEmo = -1;
 static void rumoreNasce() { static bool f = false; if (f) return; f = true; for (int i = 0; i < 4096; i++) RU[i] = (uint8_t)(caso(i * 3 + 1) * 255); }
 // ---- forma della plancia per ogni emozione. ap apertura delle lame esterne, sp spezzate, inc anelli inclinati come un giroscopio, a3 a6 a12 bordo che oscilla, ondula, si fa a denti,
@@ -685,6 +695,7 @@ static void campoAvanti(float dt) {
   if (dorme) { o = CAM[ASSONNATO]; o.lu = .85f + .35f * sinf(t * 1.25f); o.on = .05f; o.gi = .12f - .05f * sinf(t * 1.25f); } else if (vista == V_PENSA) { o.sp = .8f; o.on = .06f; o.pk = 0; o.lu = 1; o.ve = 1.1f; } else if (vista == V_ASCOLTA) { o.on = .05f; o.pk = o.an = o.sp = 0; o.lu = .8f; }
   if (emo != cEmo) { cEmo = emo; cOnda = 0; } cOnda = fminf(9, cOnda + s); // a ogni cambio parte un solo cerchio dal centro, poi si calma
   float *a = &K.on, *b = &o.on; for (int i = 0; i < 12; i++) { bool su = fabsf(b[i]) > fabsf(a[i]); a[i] = mix(a[i], b[i], 1 - expf(-s * (su ? 6.5f : 2.6f))); } K.pk = K.pk + 0; // sale in fretta, scende piano
+  if (tono) toniDi(dorme ? ASSONNATO : emo, o.c0, o.c1);
   float q = 1 - expf(-s * 3.5f); for (int i = 0; i < 6; i++) { uint32_t c = i < 3 ? o.c0 : o.c1; cR[i] = mix(cR[i], (float)(c >> (16 - 8 * (i % 3)) & 255), q); }
   cAsc = mix(cAsc, vista == V_ASCOLTA ? 1 : 0, 1 - expf(-s * 6)); cT = fmodf(cT + s * K.ve, 2048); cX = mix(cX, F.x * .028f, 1 - expf(-s * 3)); cB = powf(fmaxf(0, sinf(t * 4.6f)), 6) + .55f * powf(fmaxf(0, sinf(t * 4.6f - .85f)), 8);
 }
@@ -895,11 +906,17 @@ static void viste(float dt) { // sceglie la scena e gestisce il passaggio
   if (now - storiaT > 45) { storiaT = now; memmove(storia + 1, storia, sizeof(float) * 39); storia[0] = mic.voce ? clampf(mic.vero ? mic.liv * (.7f + rnd() * .6f) : .25f + .6f * onda((float)fmod(now / 130, 4096)) * onda((float)fmod(now / 410, 4096)), 0, 1) : 0; }
   giroA = fmodf(giroA + dt / 1000 * (.25f + EMO[emo].v * EMO[emo].v * .55f + agita() * 1.4f), PI2);
 }
-static uint32_t tintaVista() { return vista == V_TIMER ? 0xe9a04b : vista == V_FINE ? 0xe9813b : vista == V_SCHEDA && SK.tono ? (SK.tono == 2 ? 0xe8604c : 0xe9a04b) : vista == V_OCCHI ? (EMO[emo].col ? EMO[emo].col : cfg.col) : cfg.col; }
-uint32_t k3_tinta(int riga, int v) { float a = clampf(v / 215.f, 0, 1), w = clampf((v - 205) / 50.f, 0, 1) * .42f, l = riga & 1 ? .93f : 1; int r = (int)(mix(mix(10, F.r, a), 255, w) * l), g = (int)(mix(mix(14, F.g, a), 255, w) * l), b = (int)(mix(mix(10, F.bl, a), 255, w) * l); return (uint32_t)(r << 16 | g << 8 | b); }
+static uint32_t tintaVista() {
+  if (tono) { uint32_t p, a; if (vista == V_SCHEDA && SK.tono == 2) { tonV = 0xa8261c; return 0xff8a6e; } toniDi(vista == V_OCCHI ? (dorme ? ASSONNATO : emo) : NEUTRO, p, a); tonV = p; return a; } // solo le urgenze escono dall'armonia
+  return vista == V_TIMER ? 0xe9a04b : vista == V_FINE ? 0xe9813b : vista == V_SCHEDA && SK.tono ? (SK.tono == 2 ? 0xe8604c : 0xe9a04b) : vista == V_OCCHI ? (EMO[emo].col ? EMO[emo].col : cfg.col) : cfg.col;
+}
+uint32_t k3_tinta(int riga, int v) {
+  if (tono) { float a = v / 255.f, m = clampf(a * 1.9f, 0, 1), k = clampf((a - .30f) * 1.65f, 0, 1), b = clampf((a - .84f) * 5, 0, 1) * .4f, l = riga & 1 ? .94f : 1; const float A[3] = {F.r, F.g, F.bl}; int c[3]; for (int i = 0; i < 3; i++) c[i] = (int)(mix(mix(mix(5 + tR[i] * .035f, tR[i], m), A[i], k), 255, b) * l); return (uint32_t)(c[0] << 16 | c[1] << 8 | c[2]); }
+  float a = clampf(v / 215.f, 0, 1), w = clampf((v - 205) / 50.f, 0, 1) * .42f, l = riga & 1 ? .93f : 1; int r = (int)(mix(mix(10, F.r, a), 255, w) * l), g = (int)(mix(mix(14, F.g, a), 255, w) * l), b = (int)(mix(mix(10, F.bl, a), 255, w) * l); return (uint32_t)(r << 16 | g << 8 | b);
+}
 int k3_due(void) { return stile > 5 && (vista == V_OCCHI || vista == V_PENSA || vista == V_ASCOLTA || vista == V_SONNO); }
 uint32_t k3_colore(int riga, int v, int w) { // unisce guscio (v) e fibre (w)
-  if (stile > 8) { float a = v / 255.f, m = clampf(a * 1.7f, 0, 1), k = clampf((a - .38f) * 1.7f, 0, 1), b = clampf((a - .86f) * 4, 0, 1) * .5f, l = riga & 1 ? .95f : 1; static const float F0[3] = {5, 7, 12}; int c[3]; for (int i = 0; i < 3; i++) c[i] = (int)(mix(mix(mix(F0[i], cR[i], m), cR[3 + i], k), 255, b) * l); return (uint32_t)(c[0] << 16 | c[1] << 8 | c[2]); }
+  if (stile > 8) { float a = v / 255.f, m = clampf(a * 1.7f, 0, 1), k = clampf((a - .38f) * 1.7f, 0, 1), b = clampf((a - .86f) * 4, 0, 1) * .5f, l = riga & 1 ? .95f : 1; static const float F0[3] = {5, 7, 12}; int c[3]; for (int i = 0; i < 3; i++) c[i] = (int)(mix(mix(mix(tono ? 4 + cR[i] * .035f : F0[i], cR[i], m), cR[3 + i], k), 255, b) * l); return (uint32_t)(c[0] << 16 | c[1] << 8 | c[2]); }
   float a = v / 255.f, b = w / 255.f, l = riga & 1 ? .94f : 1, k = a * a * a * a, h = clampf((b - .55f) * 2.2f, 0, 1), m = b * (1.15f - .15f * b); int r = (int)(fminf(255, 6 + a * 66 + k * 165 + m * calR) * l), g = (int)(fminf(255, 8 + a * 172 + k * 74 + m * calG * (.72f + .3f * b) + h * 46) * l), z = (int)(fminf(255, 13 + a * 222 + k * 20 + m * calB * .85f + h * 48) * l); return (uint32_t)(r << 16 | g << 8 | z);
 }
 void k3_disegna(void) {
@@ -950,7 +967,7 @@ void k3_tick(float dt) {
   // forma degli occhi: emozione più umore di fondo
   Emo e = EMO[emo]; if (emo == NEUTRO) { if (umore > 0) e.b = umore * .3f; else { e.t = -umore * .22f; e.k = umore * .16f; } } { float z = forza; e.o = 1 + (e.o - 1) * z; e.t *= .6f + .4f * z; e.k *= z; e.b *= .5f + .5f * z; e.a *= z; } if (emo == DIVERTITO) F.y += sinf((float)fmod(now / 55, 6.28318)) * 2.2f; if (mic.voce) e.o *= 1 + mic.liv * .12f;
   F.o = mix(F.o, e.o, q); F.t = mix(F.t, e.t, q); F.k = mix(F.k, e.k, q); F.b = mix(F.b, e.b, q); F.a = mix(F.a, e.a, q); 
-  viste(dt); uint32_t c = tintaVista(); F.r = mix(F.r, c >> 16 & 255, q); F.g = mix(F.g, c >> 8 & 255, q); F.bl = mix(F.bl, c & 255, q);
+  viste(dt); uint32_t c = tintaVista(); F.r = mix(F.r, c >> 16 & 255, q); F.g = mix(F.g, c >> 8 & 255, q); F.bl = mix(F.bl, c & 255, q); for (int i = 0; i < 3; i++) tR[i] = mix(tR[i], (float)(tonV >> (16 - 8 * i) & 255), q);
   if (now > batteA + 170) { batteA = now + (emo == SPAVENTATO ? 500 : 1800) + rnd() * 3800; } if (F.forma != e.forma && now < batteA) batteA = now;
   batte = now > batteA ? sinf(clampf((float)(now - batteA) / 170, 0, 1) * 3.14159f) : 0; if (now > batteA + 80) F.forma = e.forma;
   if (!parla) livOut = mix(livOut, 0, q); if (now - mic.sotto > 1500 && !mic.voce) mic.liv *= .95f;
