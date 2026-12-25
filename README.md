@@ -41,6 +41,8 @@ Nel pannello del Worker aggiungi il segreto `NUOVA_PASSWORD` (almeno 10 caratter
 | `src/cervello.js` | il cervello: capisce la frase con Workers AI, usa gli strumenti, decide faccia, suoni e scheda |
 | `src/fonti.js`, `src/parvis-conti.js` | lettura di Parvis e Servizio di campo, uscite, meteo, Wikipedia, calcoli. `parvis-conti.js` è una copia di `worker/shared.js` di Parvis: se cambiano i conti lì, va ricopiata |
 | `app/pensiero.js`, `app/scheda.js` | lato app del cervello: domande, voce, app collegate, backup di Cue |
+| `app/gioco.js`, `app/svago.js` | dadi e iniziativa di D&D, pagine Dadi e Rime |
+| `public/rime/` | parole per le rime: `it.txt` dalla più usata, `en.txt` una riga per ogni suono |
 | `src/avvisi.js` | notifiche web push |
 | `public/` | quello che Cloudflare pubblica, già pronto |
 | `firmware/` | motore di K3: la Plancia è `sPlancia()`, le forme delle emozioni sono la tabella `PLA` |
@@ -60,9 +62,11 @@ Il piano gratuito dà 10.000 Neuroni al giorno: finiti quelli, tutto ciò che no
 | `POST /api/ascolta` corpo WAV mono 16 kHz | trascrive e risponde come sopra (`domanda` è la frase capita). Con `?solo` dà solo `{frase}` |
 
 L'app usa la sessione, il droide `Authorization: Bearer <chiave>`.
-Le altre app si collegano in Strumenti, Le tue app, con le loro credenziali: K3 conserva solo il numero dell'account e legge. Cue tiene i dati sul telefono, quindi si importa il suo backup.
+Le altre app si collegano in Strumenti, Le tue app, con le loro credenziali: K3 conserva solo il numero dell'account. Legge, e aggiunge una voce solo quando glielo dici («ho speso 12 euro per la pizza», «segna due ore di servizio»); «annulla» toglie l'ultima. L'importo viene accettato solo se compare nella frase. Se Parvis, aperta su dati vecchi, copre una spesa appena segnata, K3 se ne accorge entro sera e lo dice.
 
-Scheda sullo schermo: `{"t":"scheda","tipo":"anello|conto|barre|lista|meteo|numero","tit":..,"val":..,"sub":..,"a":..,"b":..,"p":0-1,"n":giorni o codice meteo,"tono":"bene|attento|male","v":"nome|valore|0-1;...","ms":..}`
+Da solo parla due volte al giorno al massimo: riassunto del mattino (ora in Strumenti, Avvisi) e un consiglio alle 18:30, solo se serve. Il codice è in `mattino` e `consiglio`, `src/fonti.js`. Cue tiene i dati sul telefono, quindi si importa il suo backup.
+
+Scheda sullo schermo: `{"t":"scheda","tipo":"anello|conto|barre|lista|meteo|numero|mattino|dado","tit":..,"val":..,"sub":..,"a":..,"b":..,"p":0-1,"n":giorni, codice meteo o facce del dado,"tono":"bene|attento|male","v":"nome|valore|0-1;...","ms":..}`
 
 ## Collegare K3 e il Mac (quando arrivano i pezzi)
 WebSocket verso `wss://<indirizzo>/api/filo`, con le intestazioni:
@@ -88,3 +92,5 @@ Passano i messaggi JSON di `firmware/k3.h` e `k3_cmd`, al massimo 4 KB l'uno. Qu
 - La voce parte dal primo tocco (lo impone l'iPhone) e si sente anche in silenzioso da iOS 17 in poi. Si cambia in Impostazioni, Carattere.
 - Ogni parola si può modificare toccandola in Suoni; quelle originali si possono sempre ripristinare.
 - Font Oxanium e Saira Semi Condensed, licenza SIL Open Font License 1.1.
+- Rime: frequenze delle parole da wordfreq di Robyn Speer (dati CC BY-SA 4.0), pronuncia inglese dal CMU Pronouncing Dictionary.
+- Regole di D&D: System Reference Document 5.2 di Wizards of the Coast (CC BY 4.0), letto da Open5e.

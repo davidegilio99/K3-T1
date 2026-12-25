@@ -1,9 +1,9 @@
 // K3-T1, server. Un solo "Casa" (Durable Object con database SQLite) tiene account, dati e collegamenti.
 import { DurableObject } from 'cloudflare:workers';
 import { nuoveChiavi, spingi } from './avvisi.js';
-import { occorrenze } from '../app/tempo.js';
-import { APP } from './fonti.js';
-import { pensa, trascrivi } from './cervello.js';
+import { occorrenze, attuale, piuGiorni } from '../app/tempo.js';
+import { APP, mattino, consiglio, meteo, qui, giornoK, daLocale } from './fonti.js';
+import { pensa, trascrivi, usa } from './cervello.js';
 
 export default {
   async fetch(req, env) {
@@ -17,8 +17,8 @@ export default {
 };
 
 const GIORNI = 180, MINUTO = 60000;
-const CHIAVI = ['stile', 'eye', 'indole', 'timbro', 'reg', 'extra', 'mem', 'log', 'conta', 'giorno', 'dalle', 'tMin', 'fine', 'dur', 'cuore', 'audio', 'fuso', 'timers', 'spesa', 'prom', 'idee', 'uso', 'carte', 'luogo', 'avvisi', 'fuoco', 'cMin', 'uscite'];
-const SUONI = { timer: ['allarme', 'allarme'], prom: ['ehi', 'guarda'], chiama: ['ehi', 'ehi'], campanello: ['pericolo', 'ehi'], mac: ['fatto', 'ecco'] }, TITOLI = { chiama: 'Qualcuno ti chiama', campanello: 'Campanello', mac: 'Il Mac ha finito' };
+const CHIAVI = ['stile', 'eye', 'indole', 'timbro', 'reg', 'extra', 'mem', 'log', 'conta', 'giorno', 'dalle', 'tMin', 'fine', 'dur', 'cuore', 'audio', 'fuso', 'timers', 'spesa', 'prom', 'idee', 'uso', 'carte', 'luogo', 'avvisi', 'fuoco', 'cMin', 'uscite', 'scontro'];
+const SUONI = { timer: ['allarme', 'allarme'], prom: ['ehi', 'guarda'], chiama: ['ehi', 'ehi'], campanello: ['pericolo', 'ehi'], mac: ['fatto', 'ecco'], mattino: ['ciao', 'guarda'], consigli: ['ehi', 'guarda'] }, TITOLI = { chiama: 'Qualcuno ti chiama', campanello: 'Campanello', mac: 'Il Mac ha finito' };
 const enc = new TextEncoder();
 const si = (o = {}, h = {}) => Response.json(o, { headers: { 'cache-control': 'no-store', ...h } });
 const no = (stato, errore) => Response.json({ errore }, { status: stato, headers: { 'cache-control': 'no-store' } });
@@ -69,6 +69,7 @@ export class Casa extends DurableObject {
       if (m === 'GET chiave') return si({ chiave: this.utente().chiave });
       if (m === 'POST password') return await this.cambia(req, token);
       const voce = /^voce\/([a-z0-9]{4,24})$/.exec(via); if (voce) return await this.voce(req, voce[1]);
+      if (m === 'GET rime') { const p = new URL(req.url).searchParams, r = await usa(this.contesto(), 'rime', { parola: p.get('p') || '', lingua: p.get('l') || 'auto' }); return si({ rime: r.rime || [] }); }
       if (m === 'GET app') return si({ app: this.legami() });
       if (m === 'POST app') return await this.collega(req);
       if (m === 'DELETE app') { this.sql.exec('DELETE FROM segreti WHERE k = ?', 'app-' + String((await corpo(req)).app)); return si({ app: this.legami() }); }
@@ -136,7 +137,7 @@ export class Casa extends DurableObject {
       for (const d of (Array.isArray(b.dia) ? b.dia : []).slice(0, 200)) if (d?.via) this.sql.exec('DELETE FROM diario WHERE id = ?', String(d.id)); else if (d && Number.isFinite(d.q)) this.sql.exec('INSERT OR IGNORE INTO diario (id, q, o, t, m, p) VALUES (?, ?, ?, ?, ?, ?)', String(d.id).slice(0, 40), d.q, String(d.o).slice(0, 5), String(d.t).slice(0, 400), Number(d.m) || 0, Array.isArray(d.p) ? JSON.stringify(d.p.slice(0, 12).map((x) => String(x).slice(0, 16))) : null);
       this.sql.exec('DELETE FROM diario WHERE q < ?', Date.now() - 366 * 864e5);
     });
-    if (b.dati && ('timers' in b.dati || 'prom' in b.dati || 'fuso' in b.dati)) await this.sveglia();
+    if (b.dati && ('timers' in b.dati || 'prom' in b.dati || 'fuso' in b.dati || 'avvisi' in b.dati)) await this.sveglia();
     this.spargi('app', JSON.stringify({ t: 'cambiato', da: String(b.da || '').slice(0, 40) })); return si();
   }
   dato(k, altro) { const r = this.uno('SELECT v FROM dati WHERE k = ?', k); return (r && JSON.parse(r.v)) ?? altro; }
@@ -152,14 +153,51 @@ export class Casa extends DurableObject {
       try { frase = await trascrivi(this.env.AI, b); } catch (e) { console.error('Voce', e?.message); return no(503, 'Adesso non riesco a capire la voce: scrivimi'); }
       if (!frase || new URL(req.url).searchParams.has('solo')) return si({ frase }); storia = daDati();
     } else { const b = await corpo(req); frase = String(b.testo || '').replace(/\s+/g, ' ').trim().slice(0, 500); if (!frase) return no(400, 'Non hai scritto niente'); animo = Array.isArray(b.animo) ? b.animo : []; storia = Array.isArray(b.storia) ? b.storia.filter((x) => x && typeof x === 'object') : daDati(); }
-    const num = (v, d) => Number.isFinite(+v) && v != null ? Math.max(-1, Math.min(1, +v)) : d, cambi = {}, self = this;
-    const r = await pensa({ ai: this.env.AI, ora, tz: this.fuso(), animo: [num(animo[0], .3), num(animo[1], .6), num(animo[2], .3), !!animo[3]], chi: () => this.chi(), spargi: (...x) => this.spargi(...x), collegata: (k) => !!this.legame(k), datiApp: (k) => this.datiApp(k),
-      dato: (k, d) => this.dato(k, d), metti: (k, v) => { self.salva(k, v); cambi[k] = v; } }, frase, storia);
+    const num = (v, d) => Number.isFinite(+v) && v != null ? Math.max(-1, Math.min(1, +v)) : d, cambi = {};
+    const r = await pensa(this.contesto({ ai: this.env.AI, animo: [num(animo[0], .3), num(animo[1], .6), num(animo[2], .3), !!animo[3]], metti: (k, v) => { this.salva(k, v); cambi[k] = v; } }), frase, storia);
     if (cambi.timers || cambi.prom) await this.sveglia();
     if (Object.keys(cambi).length) this.spargi('app', JSON.stringify({ t: 'cambiato', da: 'cervello' }));
     if (droide) { // l'app non ha visto la domanda: resta nella conversazione
       this.salva('log', [...this.dato('log', []), { io: frase, p: r.frase, t: r.testo, e: r.emo }].slice(-30)); this.spargi('app', JSON.stringify({ t: 'cambiato', da: 'cervello' })); }
     return si({ domanda: frase, ...r, dati: cambi });
+  }
+  contesto(altro) { // tutto quello che gli strumenti possono usare
+    return { ora: Date.now(), tz: this.fuso(), chi: () => this.chi(), spargi: (...x) => this.spargi(...x), collegata: (k) => !!this.legame(k), datiApp: (k) => this.datiApp(k), dato: (k, d) => this.dato(k, d), metti: (k, v) => this.salva(k, v), scriviApp: (k, f) => this.scriviApp(k, f), annulla: () => this.annulla(), mattino: () => this.mattino(), elenco: (l) => this.elenco(l), detti: [], frase: '', ...altro };
+  }
+  async elenco(l) { this.parole ??= {}; if (!this.parole[l]) { const r = await this.env.ASSETS.fetch('https://k3/rime/' + (l === 'en' ? 'en' : 'it') + '.txt'); if (!r.ok) throw Error('rime'); this.parole[l] = (await r.text()).split('\n'); } return this.parole[l]; }
+  async leggiApp(k) { try { return this.legame(k) ? await this.datiApp(k) : null; } catch (e) { console.warn('App', k, e?.message); return null; } }
+  segreto(k, d) { const r = this.uno('SELECT v FROM segreti WHERE k = ?', k); return r ? JSON.parse(r.v) : d; }
+  tieni(k, v) { this.sql.exec('INSERT OR REPLACE INTO segreti VALUES (?, ?)', k, JSON.stringify(v)); }
+
+  // ---- scrivere nelle altre app: si salva solo se nel frattempo nessuno ha cambiato i dati, altrimenti si rilegge e si riprova
+  async cambiaApp(k, f) {
+    const L = this.legame(k), db = this.env[APP[k].db]; for (let i = 0; i < 4; i++) {
+      const r = await db.prepare('SELECT json, updated FROM data WHERE user_id = ?').bind(L.id).first(); if (!r) return { errore: 'In ' + APP[k].n + ' non ci sono ancora dati.' }; const D = JSON.parse(r.json), x = f(D); if (x.errore) return x;
+      const w = await db.prepare('UPDATE data SET json = ?, updated = ? WHERE user_id = ? AND updated = ?').bind(JSON.stringify(D), Math.max(Date.now(), r.updated + 1), L.id, r.updated).run(); if (w.meta?.changes === 1) return { ...x, dati: D };
+    } return { errore: APP[k].n + ' sta salvando altro: riprova tra poco.' };
+  }
+  async scriviApp(k, f) { const r = await this.cambiaApp(k, f); if (r.x) { this.tieni('scritti', [...this.segreto('scritti', []), { k, id: r.x.id, q: Date.now(), t: r.testo }].slice(-30)); const q = Date.now(); this.sql.exec('INSERT INTO diario (id, q, o, t, m) VALUES (?, ?, ?, ?, ?)', 'r-' + caso(6), q, new Intl.DateTimeFormat('it', { timeZone: this.fuso(), hour: 'numeric', minute: '2-digit' }).format(q), r.testo, .6); this.spargi('app', JSON.stringify({ t: 'cambiato', da: 'cervello' })); } return r; }
+  async annulla() {
+    const l = this.segreto('scritti', []), u = l.at(-1); if (!u || Date.now() - u.q > 864e5) return 'Non ho registrato niente nelle ultime 24 ore.'; if (!this.legame(u.k)) return APP[u.k].n + ' non è più collegata.';
+    let c = true; const r = await this.cambiaApp(u.k, (D) => { const w = u.k === 'parvis' ? 'tx' : 'logs', n = D[w].length; D[w] = D[w].filter((x) => x.id !== u.id); c = D[w].length < n; return {}; }); if (r.errore) return r.errore; this.tieni('scritti', l.slice(0, -1)); return c ? 'Annullato: ' + u.t : 'Non c’era già più: ' + u.t;
+  }
+  spariti(k, D) { // Parvis salva tutto in blocco: se era aperta su dati vecchi può coprire una spesa. Meglio dirlo
+    const l = this.segreto('scritti', []), w = k === 'parvis' ? 'tx' : 'logs', ora = Date.now(); if (!Array.isArray(D?.[w])) return ''; const via = l.filter((x) => x.k === k && ora - x.q < 3 * 864e5 && !D[w].some((y) => y.id === x.id)); if (!via.length) return ''; this.tieni('scritti', l.filter((x) => !via.includes(x)));
+    return via.map((x) => x.t).join(' ') + ' In ' + APP[k].n + ' non c’è più: se non l’hai tolto tu, ridimmelo.';
+  }
+
+  // ---- riassunto del mattino e consigli
+  async mattino() {
+    const ora = Date.now(), tz = this.fuso(), oggi = giornoK(qui(ora, tz)), L = this.dato('luogo', null), prom = this.dato('prom', []).filter((p) => !p.v).map((p) => ({ t: p.t, q: attuale(p, ora, tz) })).filter((p) => giornoK(qui(p.q, tz)) === oggi);
+    const [P, S, luogo] = await Promise.all([this.leggiApp('parvis'), this.leggiApp('servizio'), L ? Promise.race([meteo(L), new Promise((ok) => setTimeout(ok, 6000))]).catch(() => null) : null]); return mattino({ P, S, prom, luogo, usc: this.dato('uscite', []) }, ora, tz);
+  }
+  orari(ora, tz) { // quando parlare da solo, oggi
+    const g = giornoK(qui(ora, tz)), h = this.dato('avvisi', {}).mattino?.h, l = [['mattino', /^\d\d:\d\d$/.test(h) ? h : '08:00'], ['consigli', '18:30']]; return l.map(([k, o]) => ({ k, g, q: daLocale(g + 'T' + o, tz) }));
+  }
+  async daSolo(k) {
+    let tit, testo, sch; if (k === 'mattino') { const r = await this.mattino(); tit = 'Buongiorno'; testo = r.testo; sch = r.scheda; }
+    else { const [P, S] = await Promise.all([this.leggiApp('parvis'), this.leggiApp('servizio')]), perso = [this.spariti('parvis', P), this.spariti('servizio', S)].filter(Boolean).join(' '), gia = this.segreto('consigli', {}), c = perso ? { tit: 'Controlla una registrazione', testo: perso } : consiglio({ P, S, usc: this.dato('uscite', []) }, gia, Date.now(), this.fuso()); if (!c) return; if (c.k) { gia[c.k] = Date.now(); this.tieni('consigli', Object.fromEntries(Object.entries(gia).filter(([, q]) => Date.now() - q < 40 * 864e5))); } ({ tit, testo } = c); sch = c.scheda; }
+    if (sch) { this.spargi('k3', JSON.stringify(sch)); this.spargi('k3', JSON.stringify({ t: 'suono', frase: this.dato('avvisi', {})[k]?.s ?? SUONI[k] })); } else this.suona(k, tit); this.spargi('app', JSON.stringify({ t: 'avviso', k, testo: (k === 'mattino' ? '' : tit + '. ') + testo, sch })); await this.notifica({ tit, testo, tag: k });
   }
   salva(k, v) { if (CHIAVI.includes(k)) this.sql.exec('INSERT INTO dati VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', k, JSON.stringify(v ?? null)); }
 
@@ -199,14 +237,17 @@ export class Casa extends DurableObject {
   primaVolta(id) { if (this.uno('SELECT id FROM mandati WHERE id = ?', id)) return false; this.sql.exec('INSERT INTO mandati VALUES (?, ?)', id, Date.now()); return true; }
   async sveglia() { // la prossima cosa in scadenza
     const ora = Date.now(), tz = this.fuso(), l = this.dato('timers', []).map((t) => t.fine).filter((q) => q > ora); for (const p of this.dato('prom', [])) if (!p.v) { const q = occorrenze(p, ora, tz).dopo; if (q) l.push(q); }
+    for (const x of this.orari(ora, tz)) if (this.vuole(x.k)) l.push(x.q > ora ? x.q : piuGiorni(x.q, 1, tz));
     if (l.length) await this.ctx.storage.setAlarm(Math.min(...l)); else await this.ctx.storage.deleteAlarm();
   }
   async alarm() {
     const ora = Date.now() + 500, tz = this.fuso(), da = ora - 15 * MINUTO, l = [];
     for (const t of this.dato('timers', [])) if (t.fine <= ora && t.fine > da && this.primaVolta(t.id)) l.push(['timer', t.c === 'lavoro' ? 'Concentrazione finita' : t.c === 'pausa' ? 'Pausa finita' : t.n || 'Timer finito', t.c === 'lavoro' ? 'Alzati un attimo.' : t.c ? 'Quando vuoi, si riparte.' : 'Tempo scaduto.', t.id]);
     for (const p of this.dato('prom', [])) if (!p.v) { const q = occorrenze(p, ora, tz).prima; if (q && q > da && q > (p.fatto || 0) && this.primaVolta(p.id + q)) { l.push(['prom', p.t, 'Promemoria', p.id]); if (this.vuole('prom')) this.suona('prom', p.t); } }
+    const soli = this.orari(ora, tz).filter((x) => this.vuole(x.k) && x.q <= ora && x.q > ora - 60 * MINUTO && this.primaVolta(x.k + '-' + x.g));
     this.sql.exec('DELETE FROM mandati WHERE q < ?', ora - 2 * 864e5); await this.sveglia();
     for (const [k, tit, testo, tag] of l) if (this.vuole(k)) await this.notifica({ tit, testo, tag });
+    for (const x of soli) try { await this.daSolo(x.k); } catch (e) { console.error('Da solo', x.k, e?.message); }
   }
   async daFuori(m) { // messaggi di K3 e del Mac che valgono un avviso
     if (m.t === 'avviso' && Object.hasOwn(TITOLI, m.k)) {
