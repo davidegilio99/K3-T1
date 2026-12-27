@@ -237,6 +237,10 @@
 </div>
 <p style="margin: 0; color: var(--tt)">{{stileTxt}}</p>
 <button class="pl p2" onClick="{{apriPieno}}" style="flex: none; height: 48px">A tutto schermo</button>
+<h2 class="lb" style="margin-top: 6px; flex: none">Prova le emozioni</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: none; padding-bottom: 12px">
+<sc-for list="{{proveE}}" as="o"><button onClick="{{o.go}}" aria-pressed="{{o.on}}" style="height: 46px; padding: 0 4px; background: {{o.bg}}; color: {{o.c}}; box-shadow: {{o.ring}}; font-weight: 600; font-size: 15px">{{o.n}}</button></sc-for>
+</div>
 </div>
 </sc-if>
 <sc-if value="{{sez.colori}}">
