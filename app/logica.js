@@ -3,6 +3,7 @@ import { h, render, Component } from 'preact';
 import schermate from './schermate.gen.js';
 import { MIEI, inizio as INIZIO, metodi, valoriStrumenti } from './strumenti.js';
 import { iniziale as PENSIERO, pensiero, valoriPensiero, daPensare } from './pensiero.js';
+import { guarda, guardaIniziale, valoriGuarda } from './guarda.js';
 import { SFONDI, DETTAGLI, TEMA, tavolozza, colora, ARMONIE, toniDi } from './colori.js';
 import { svago, svagoIniziale, valoriSvago } from './svago.js';
 
@@ -20,7 +21,7 @@ const sfoltisci = (a, tol) => { if (a.length < 3) return a; const [p, z] = [a[0]
 const compatta = (l) => { let c = testoDi(l); for (let tol = 1; c.length > 195 && tol < 60; tol *= 1.4) c = testoDi(l.map((a) => sfoltisci(a, tol))); while (c.length > 195) { l = l.slice(0, -1); c = testoDi(l.map((a) => sfoltisci(a, 60))); } return c; };
 // «Quando dico luna, balla»: se la lezione è scritta così, K3 la esegue già
 const regolaDi = (x) => { const m = /^\s*quando\s+(?:ti\s+)?(?:dico|scrivo)\s+[“"«']?(.+?)[”"»']?\s*[,:]\s*(.+)$/i.exec(x); return m && { se: m[1].toLowerCase().trim(), fa: m[2].trim() }; };
-const SOTTO = { diario: 'k3', umore: 'k3', detto: 'k3', insieme: 'k3', davanti: 'k3', carte: 'k3', disegna: 'suoni' }, FUNZIONI = ['timer', 'spesa', 'prom', 'idee', 'conc', 'momento', 'chiama', 'avvisi', 'app', 'dadi', 'rime']; // le pagine dedicate e la scheda da cui dipendono
+const SOTTO = { diario: 'k3', umore: 'k3', detto: 'k3', insieme: 'k3', davanti: 'k3', carte: 'k3', disegna: 'suoni' }, FUNZIONI = ['timer', 'spesa', 'prom', 'idee', 'conc', 'momento', 'chiama', 'avvisi', 'app', 'dadi', 'rime', 'guarda']; // le pagine dedicate e la scheda da cui dipendono
 const fermo = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BLU = 'var(--vivo)', SU = 'var(--su)', LUCE = 'var(--luce)', ANELLO = 'inset 0 0 0 2px var(--anello)', FILO = 'inset 0 0 0 1px var(--filo)', NO = 'none';
 const oggi = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }, giornoDi = (q) => { const d = new Date(q); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
@@ -42,7 +43,7 @@ const misura = () => {
   return { W, H, k, su, sopra, alto: H / k - su, barra: 60 + Math.max(8, sotto / k - 6) };
 };
 class App extends Component {
-  state = { tab: null, sez: 'occhi', emo: null, eye: '#8fc48c', dorme: false, u: null, inc: null, tMin: 10, adesso: Date.now(), fuso: Intl.DateTimeFormat().resolvedOptions().timeZone, ...INIZIO, ...PENSIERO, ...svagoIniziale, testo: '', suona: '', ult: ['ciao'], stile: 'plancia', tema: TEMA, toni: 'serie', vu: 0, vn: 0, stat: null, pronto: false, scambio: { io: '', testo: '' }, dia: [], conta: { saluti: 0, carezze: 0, parole: 0 }, giorno: '', dalle: '', indole: 'Curioso', timbro: 'Metallico', reg: { tono: 0, vel: 100, vol: 70, chiac: 3, sonno: 5 }, extra: {}, nome: '', strokes: [], lezione: '', mem: [], log: [], cuore: null, audio: { on: true, sil: true }, mod: null, quando: '', punto: null, giornoVis: 0, voceVis: '', appunto: '', frase: [], nodo: '', pers: { u: 0, d: 1.2 }, modLez: -1,
+  state = { tab: null, sez: 'occhi', emo: null, eye: '#8fc48c', dorme: false, u: null, inc: null, tMin: 10, adesso: Date.now(), fuso: Intl.DateTimeFormat().resolvedOptions().timeZone, ...INIZIO, ...PENSIERO, ...svagoIniziale, ...guardaIniziale, testo: '', suona: '', ult: ['ciao'], stile: 'plancia', tema: TEMA, toni: 'serie', vu: 0, vn: 0, stat: null, pronto: false, scambio: { io: '', testo: '' }, dia: [], conta: { saluti: 0, carezze: 0, parole: 0 }, giorno: '', dalle: '', indole: 'Curioso', timbro: 'Metallico', reg: { tono: 0, vel: 100, vol: 70, chiac: 3, sonno: 5 }, extra: {}, nome: '', strokes: [], lezione: '', mem: [], log: [], cuore: null, audio: { on: true, sil: true }, mod: null, quando: '', punto: null, giornoVis: 0, voceVis: '', appunto: '', frase: [], nodo: '', pers: { u: 0, d: 1.2 }, modLez: -1,
     dentro: false, creato: true, codiceServe: false, email: '', pw: '', codice: '', avviso: '', occupato: false, chi: { k3: false, mac: false }, chiave: '', cambiaPw: false, pwVecchia: '', pwNuova: '', mis: misura() };
   chiedi = chiedi; giroCasa = 0; lista = [];
   F = { u: 0, n: 0 }; K = null; vivo = false; inviato = ''; chiesto = 0; coda = 0;
@@ -69,12 +70,12 @@ class App extends Component {
     for (const e of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(e, (x) => x.preventDefault(), { passive: false }); // l'iPhone ignora maximum-scale: lo zoom si blocca qui
     document.addEventListener('touchmove', (x) => { if (x.touches.length > 1) x.preventDefault(); }, { passive: false });
     addEventListener('focusout', () => setTimeout(() => { if (!/INPUT/.test(document.activeElement?.tagName)) scrollTo(0, 0); rimisura(); }, 80)); // chiusa la tastiera, tutto torna al suo posto addEventListener('online', () => { this.inizio(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.ac) this.ac.suspend().catch(() => {}); this.ricordaCuore(); this.spedisci(); } else { this.audio(); this.giroCasa++; this.risveglio(); this.inizio(); this.statoNotif(); if (!this.state.chi.k3) this.visto(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.smettiGuarda(); this.smettiOcchio(); if (this.ac) this.ac.suspend().catch(() => {}); this.ricordaCuore(); this.spedisci(); } else { this.audio(); this.giroCasa++; this.risveglio(); this.inizio(); this.statoNotif(); if (!this.state.chi.k3) this.visto(); } });
     try { const t = JSON.parse(localStorage.getItem('k3-meteo')); if (t) this.setState({ tempo: t }); } catch (e) { /* niente meteo salvato */ } this.statoNotif();
   }
   componentDidUpdate(p, prima) {
     if (this.state.tema !== prima.tema) colora(this.state.tema);
-    if (this.state.tab !== prima.tab) { if (this.eDeck) this.eDeck.scrollTop = 0; if ((this.state.tab ?? 'k3') === 'k3') { this.giroCasa++; this.setState({ tutte: false }); } if (this.reg1) this.reg1.stop(); if (this.reg2) this.reg2.via(); if (this.state.tab === 'app' || (this.state.tab === 'strumenti' && !this.state.appL.length)) this.guardaApp(this.state.tab !== 'app'); } if (this.state.luogo !== prima.luogo) this.meteo(); if (this.zitto || !this.state.dentro) return;
+    if (this.state.tab !== prima.tab) { if (this.eDeck) this.eDeck.scrollTop = 0; if ((this.state.tab ?? 'k3') === 'k3') { this.giroCasa++; this.setState({ tutte: false }); } if (this.reg1) this.reg1.stop(); if (this.reg2) this.reg2.via(); if (this.state.tab !== 'guarda') { this.smettiGuarda(); this.smettiOcchio(); } if (this.state.tab === 'app' || (this.state.tab === 'strumenti' && !this.state.appL.length)) this.guardaApp(this.state.tab !== 'app'); } if (this.state.luogo !== prima.luogo) this.meteo(); if (this.zitto || !this.state.dentro) return;
     let nuovo = false; for (const k of SALVATI) if (this.state[k] !== prima[k]) { this.sporchi.add(k); nuovo = true; } if (nuovo) this.traPoco();
   }
   // ---- dati: prima la copia sul telefono, poi il database
@@ -106,7 +107,7 @@ class App extends Component {
   // ---- il filo con K3 e il Mac
   collega() {
     if (this.ws || !this.state.dentro) return; const w = this.ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/api/filo'); const vita = setInterval(() => { if (w.readyState === 1) w.send('ping'); }, 30000);
-    w.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.t === 'chi') this.setState({ chi: { k3: !!m.k3, mac: !!m.mac } }); else if (m.t === 'cambiato') { if (m.da !== IO) this.scarica(); } else if (m.t === 'avviso') this.arrivaAvviso(m); else if (m.t === 'stimolo' && /^(arriva|bentornato)$/.test(m.n)) this.visto(); else if (this.state.chi.k3) this.daK3(m); };
+    w.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.t === 'chi') this.setState({ chi: { k3: !!m.k3, mac: !!m.mac, occhio: !!m.occhio } }); else if (m.t === 'guardato') { if (this.K) this.K.k3_cmd(this.metti(e.data)); } else if (m.t === 'cambiato') { if (m.da !== IO) this.scarica(); } else if (m.t === 'avviso') this.arrivaAvviso(m); else if (m.t === 'stimolo' && /^(arriva|bentornato)$/.test(m.n)) this.visto(); else if (this.state.chi.k3) this.daK3(m); };
     w.onclose = () => { clearInterval(vita); if (this.ws === w) this.ws = null; this.setState({ chi: { k3: false, mac: false } }); clearTimeout(this.tW); this.tW = setTimeout(() => { if (!document.hidden) this.collega(); }, 5000); };
   }
   // ---- il firmware di K3-T1, lo stesso della scheda
@@ -292,12 +293,12 @@ class App extends Component {
       entraTit: S.creato ? 'Accesso' : 'Crea il tuo account', entraBtn: S.occupato ? 'Un attimo…' : S.creato ? 'Entra' : 'Crea', primaVolta: !S.creato, conCodice: S.codiceServe, conGuida: !(navigator.standalone || matchMedia('(display-mode: standalone)').matches), pwAuto: S.creato ? 'current-password' : 'new-password', email: S.email, setEmail: campo('email'), pw: S.pw, setPw: campo('pw'), codice: S.codice, setCodice: campo('codice'),
       accedi: async (x) => { x.preventDefault(); if (S.occupato) return; this.tocco(); this.setState({ occupato: true, avviso: '' }); try { await chiedi(S.creato ? 'entra' : 'crea', 'POST', { email: S.email, password: S.pw, codice: S.codice }); this.setState({ pw: '', codice: '', tab: 'k3' }); await this.inizio(); this.fai('felice', ['ciao', 'felice'], '', 'si'); } catch (e) { this.setState({ avviso: e.message }); if (e.stato === 409) this.inizio(); } finally { this.setState({ occupato: false }); } },
       schede: [['k3', 'K3', 'M3.500 9L7 5.500h12L22.500 9v8L19 20.500H7L3.500 17zM10 11v4M16 11v4'], ['strumenti', 'Strumenti', 'M4.500 4.500h7v7h-7zM14.500 4.500h7v7h-7zM4.500 14.500h7v7h-7zM14.500 18h7M18 14.500v7'], ['parla', 'Parla', 'M5 5h16v12h-9l-5 4.500V17H5z'], ['suoni', 'Suoni', 'M4 11v4M8.500 7v12M13 4v18M17.500 8v10M22 11v4'], ['regola', 'Impostazioni', 'M4 8h9M19 8h3M4 18h3M13 18h9M13 8a3 3 0 1 0 6 0 3 3 0 0 0-6 0zM7 18a3 3 0 1 0 6 0 3 3 0 0 0-6 0z']].map(([k, n, d]) => { const on = sopra === k; return { n, d, cur: on ? 'page' : undefined, c: on ? 'var(--lk)' : 'var(--tt)', go: set({ tab: k }) }; }),
-      ...valoriStrumenti(this, S, tab, S.dia), ...valoriPensiero(this, S, tab), ...valoriSvago(this, S)
+      ...valoriStrumenti(this, S, tab, S.dia), ...valoriPensiero(this, S, tab), ...valoriSvago(this, S), ...valoriGuarda(this, S)
     };
   }
 }
 
-Object.assign(App.prototype, metodi, pensiero, svago);
+Object.assign(App.prototype, metodi, pensiero, svago, guarda);
 try { colora(JSON.parse(localStorage.getItem('k3-copia'))?.dati?.tema); } catch (e) { colora(TEMA); } // subito, così all'apertura non cambia colore
 render(h(App), document.getElementById('app'));
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

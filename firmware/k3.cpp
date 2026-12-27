@@ -187,6 +187,7 @@ static struct { double a, b; char n[24]; } tAltri[2];      // gli altri timer in
 static double avvioFino = 0, fineFino = 0, occhiFino = 0, testoDa = 0, oraFino = 0, pensaFino = 0, radarFino = 0, luceFino = 0, schedaFino = 0, schedaDa = 0, scalaFino = 0, agganciaDa = -9999, colpoDa = -9999, oraDa = 0;
 // scheda: informazioni chieste al cervello (sfizi, servizio, uscite, meteo...)
 static struct { char tipo[16], tit[56], val[32], sub[72], a[56], b[56], v[400]; float p; int n, tono; } SK = {"", "", "", "", "", "", "", 0, 0, 0};
+static bool guardato = false;
 static float gx = 0, gy = 0; static double manoFino = 0; static float manoG = 0, manoA = 0;
 static struct { bool c; float g, a, s, media, piega; double da, perso, vistoVicino; bool cercato, triste; } viso = {false, 0, 0, 0, 0, 0, -1, -60000, 0, true, true};
 static struct { float liv, fondo, prec, picco; bool voce; double da, sopra, sotto, botto; int sill; bool su; double attesa; bool vero; } mic = {0, .02f, 0, 0, false, 0, 0, 0, -9999, 0, false, 0, false};
@@ -376,6 +377,7 @@ void k3_cmd(const char *j) {
     for (int i = 0; i < 2; i++) { float r = clampf(numr(j, K[i][0], 0), 0, 86400); tAltri[i].b = r > 0 ? now + r * 1000. : 0; tAltri[i].a = now - fmaxf(0, numr(j, K[i][1], r) - r) * 1000.; str(j, K[i][2], tAltri[i].n, sizeof tAltri[i].n); } }
   else if (!strcmp(t, "scheda")) { sveglia(); str(j, "tipo", SK.tipo, sizeof SK.tipo); str(j, "tit", SK.tit, sizeof SK.tit); str(j, "val", SK.val, sizeof SK.val); str(j, "sub", SK.sub, sizeof SK.sub); str(j, "a", SK.a, sizeof SK.a); str(j, "b", SK.b, sizeof SK.b); str(j, "v", SK.v, sizeof SK.v);
     SK.p = clampf(numr(j, "p", 0), 0, 1); SK.n = (int)clampf(numr(j, "n", 0), -9999, 9999); str(j, "tono", s, sizeof s); SK.tono = !strcmp(s, "male") ? 2 : !strcmp(s, "attento") ? 1 : 0; schedaDa = now + (emo == NEUTRO ? 0 : 900); schedaFino = *SK.tipo ? schedaDa + clampf(numr(j, "ms", 11000), 1000, 60000) : 0; occhiFino = testoFino = pensaFino = 0; }
+  else if (!strcmp(t, "guardato")) guardato = numr(j, "on", 0) > 0; // qualcuno guarda dalla telecamera: lo schermo lo dice sempre
   else if (!strcmp(t, "ora")) { sveglia(); oraFino = now + numr(j, "ms", 6000); occhiFino = 0; }
   else if (!strcmp(t, "pensa")) { sveglia(); bool su = numr(j, "on", 1) > 0; pensaFino = su ? now + 40000 : 0; occhiFino = 0; if (su) faccia(PENSIEROSO, 40000); }
   else if (!strcmp(t, "radar")) { sveglia(); radarFino = now + numr(j, "ms", 6000); occhiFino = 0; }
@@ -928,6 +930,7 @@ void k3_disegna(void) {
     if (luce) { disco(311 - (timerB ? 32 : 0), 15, 3, .7f, 5); }
     float t = (float)((now - agganciaDa) / 450); if (t < 1.6f) { float k = 1 - liscio(t); velo = u * clampf((1.6f - t) * 2, 0, 1); angolari(6 + 34 * k, 8 + 22 * k, 314 - 34 * k, 162 - 22 * k, 12, 1.5f, .75f); } }
   velo = 1; if (now < scalaFino && vista != V_TESTO) { velo = clampf((float)((scalaFino - now) / 300), 0, 1); for (int g = -120; g <= 120; g += 10) { float x = 160 - (g - gira) * 2.6f; if (x > 8 && x < 312) linea(x, 166 - (g % 30 ? 4 : 9), x, 166, 1.3f, g >= -90 && g <= 90 ? .7f : .15f); } linea(160, 149, 160, 154, 3, 1, 5); }
+  if (guardato && vista != V_AVVIO) { velo = 1; nTG = 0; for (int y = 2 * Z; y < 21 * Z; y++) { memset(fb + y * K3_W * Z + 114 * Z, 0, (size_t)(92 * Z)); if (stile > 5) memset(fb2 + y * K3_W * Z + 114 * Z, 0, (size_t)(92 * Z)); } disco(127, 12, 3.6f, .55f + .45f * sinf(TT * 5), 6); scritta("DIRETTA", 137, 16.5f, 14, 1); }
   // disturbo del segnale: quando è stordito o prende un colpo
   float ds = emo == STORDITO && !dorme ? .8f : now - colpoDa < 260 ? 1 : 0; if (ds > 0) for (int k = 0, seme = (int)(TT * 14); k < 5; k++) { if (caso(seme * 7 + k) > .62f * ds) continue; int y0 = (int)(caso(seme * 13 + k) * K3_H) * Z, n = (3 + (int)(caso(seme * 17 + k) * 16)) * Z, sp = (int)((caso(seme * 19 + k) - .5f) * 52) * Z, W = K3_W * Z; for (int y = y0; y < y0 + n && y < K3_H * Z; y++) { for (int l = 0; l < (stile > 5 ? 2 : 1); l++) { uint8_t *p = (l ? fb2 : fb) + y * W; if (sp > 0) { memmove(p + sp, p, (size_t)(W - sp)); memset(p, 0, (size_t)sp); } else if (sp < 0) { memmove(p, p - sp, (size_t)(W + sp)); memset(p + W + sp, 0, (size_t)-sp); } } } }
 }

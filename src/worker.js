@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { nuoveChiavi, spingi } from './avvisi.js';
 import { occorrenze, attuale, piuGiorni } from '../app/tempo.js';
 import { APP, mattino, consiglio, meteo, qui, giornoK, daLocale } from './fonti.js';
-import { pensa, trascrivi, aggiusta, usa } from './cervello.js';
+import { pensa, descrivi, trascrivi, aggiusta, usa } from './cervello.js';
 
 export default {
   async fetch(req, env) {
@@ -70,6 +70,7 @@ export class Casa extends DurableObject {
       if (m === 'GET chiave') return si({ chiave: this.utente().chiave });
       if (m === 'POST password') return await this.cambia(req, token);
       const voce = /^voce\/([a-z0-9]{4,24})$/.exec(via); if (voce) return await this.voce(req, voce[1]);
+      if (m === 'POST vedi') return await this.vedi(req);
       if (m === 'GET rime') { const p = new URL(req.url).searchParams, r = await usa(this.contesto(), 'rime', { parola: p.get('p') || '', lingua: p.get('l') || 'auto' }); return si({ rime: r.rime || [] }); }
       if (m === 'GET app') return si({ app: this.legami() });
       if (m === 'POST app') return await this.collega(req);
@@ -164,6 +165,11 @@ export class Casa extends DurableObject {
   }
   contesto(altro) { // tutto quello che gli strumenti possono usare
     return { ora: Date.now(), tz: this.fuso(), chi: () => this.chi(), spargi: (...x) => this.spargi(...x), collegata: (k) => !!this.legame(k), datiApp: (k) => this.datiApp(k), dato: (k, d) => this.dato(k, d), metti: (k, v) => this.salva(k, v), scriviApp: (k, f) => this.scriviApp(k, f), annulla: () => this.annulla(), mattino: () => this.mattino(), elenco: (l) => this.elenco(l), sospeso: (v) => { if (v !== undefined) return this.tieni('sospeso', v && { ...v, q: Date.now() }); const x = this.segreto('sospeso', null); return x && Date.now() - x.q < 10 * MINUTO ? x : null; }, detti: [], frase: '', ...altro };
+  }
+  async vedi(req) { // «che cosa vedi?»: l'immagine va al modello e non viene conservata
+    const ora = Date.now(); this.freno = (this.freno || []).filter((q) => q > ora - MINUTO); if (this.freno.length >= 20) return no(429, 'Un momento: troppe domande insieme'); this.freno.push(ora);
+    const b = await req.arrayBuffer(); if (b.byteLength < 500 || b.byteLength > 300000) return no(400, 'Immagine non valida'); if (!this.env.AI) return no(503, 'Il cervello non è ancora acceso');
+    try { return si({ testo: await descrivi(this.env.AI, b) }); } catch (e) { console.error('Vedi', e?.message); return no(503, 'Adesso non riesco a descriverla: riprova tra poco.'); }
   }
   async vocabolario() { // nomi e parole tue, per capire meglio la voce
     if (!this.voc || Date.now() - this.voc.q > 10 * MINUTO) { const P = await this.leggiApp('parvis'); this.voc = { q: Date.now(), l: (P?.cats || []).map((x) => x.name) }; }
@@ -276,22 +282,34 @@ export class Casa extends DurableObject {
   async filo(req) {
     if (req.headers.get('upgrade') !== 'websocket') return no(426, 'Serve un WebSocket');
     const u = this.utente(), a = (req.headers.get('authorization') || '').replace(/^Bearer /, ''); let ruolo = 'app';
-    if (a) { ruolo = req.headers.get('x-ruolo'); if (!u || !uguali(a, u.chiave) || !['k3', 'mac'].includes(ruolo)) return no(401, 'Chiave non valida'); }
+    if (a) { ruolo = req.headers.get('x-ruolo'); if (!u || !uguali(a, u.chiave) || !['k3', 'mac', 'occhio'].includes(ruolo)) return no(401, 'Chiave non valida'); }
     else if (req.headers.get('origin') !== new URL(req.url).origin || !(await this.dentro(req))) return no(401, 'Devi entrare');
-    if (ruolo !== 'app') for (const w of this.ctx.getWebSockets(ruolo)) w.close(4000, 'Sostituito');
-    const { 0: fuori, 1: qui } = new WebSocketPair(); this.ctx.acceptWebSocket(qui, [ruolo]); this.presenze(); return new Response(null, { status: 101, webSocket: fuori });
+    else { const p = new URL(req.url).searchParams.get('ruolo'); if (p === 'guarda' || p === 'occhio') ruolo = p; if (p === 'occhio' && this.aperti('occhio').some((w) => w.deserializeAttachment()?.vero)) return no(409, 'L’occhio di K3 è già collegato'); } // un telefono o un computer può fare da occhio di prova
+    if (ruolo === 'guarda' && this.aperti('guarda').length >= 3) return no(429, 'Stanno già guardando in tre');
+    if (ruolo !== 'app' && ruolo !== 'guarda') for (const w of this.ctx.getWebSockets(ruolo)) w.close(4000, 'Sostituito');
+    const { 0: fuori, 1: qui } = new WebSocketPair(); this.ctx.acceptWebSocket(qui, [ruolo]); qui.serializeAttachment({ vero: !!a, da: Date.now() }); this.presenze(); if (ruolo === 'occhio' || ruolo === 'guarda') this.occhio(); return new Response(null, { status: 101, webSocket: fuori });
   }
   aperti(r) { return this.ctx.getWebSockets(r).filter((w) => w.readyState === 1); }
-  chi() { return { k3: this.aperti('k3').length > 0, mac: this.aperti('mac').length > 0 }; }
+  chi() { return { k3: this.aperti('k3').length > 0, mac: this.aperti('mac').length > 0, occhio: this.aperti('occhio').length > 0 }; }
   spargi(ruolo, testo, tranne) { for (const w of this.aperti(ruolo)) if (w !== tranne) try { w.send(testo); } catch { /* già chiuso */ } }
   presenze() { this.spargi(undefined, JSON.stringify({ t: 'chi', ...this.chi() })); }
+  // ---- la telecamera: le immagini passano di qui verso chi guarda e non vengono mai salvate. Se nessuno guarda, l'occhio è spento
+  occhio() { const on = this.aperti('guarda').length > 0 && this.aperti('occhio').length > 0; this.spargi('occhio', JSON.stringify({ t: 'camera', on })); for (const r of ['k3', 'app']) this.spargi(r, JSON.stringify({ t: 'guardato', on: on ? 1 : 0 })); }
+  immagine(m) {
+    if (m.byteLength > 150000) return; const ora = Date.now(); let n = 0; this.volo ??= new Map(); for (const w of this.aperti('guarda')) {
+      const v = this.volo.get(w) ?? { n: 0, q: ora }; this.volo.set(w, v); if (ora - v.q > 12000 || ora - (w.deserializeAttachment()?.da ?? 0) > 20 * MINUTO) { this.volo.delete(w); try { w.close(4001, 'Pausa'); } catch { /* già chiuso */ } continue; } // telefono bloccato o dimenticato acceso
+      n++; if (v.n >= 3) continue; if (!v.n) v.q = ora; v.n++; try { w.send(m); } catch { /* già chiuso */ } }
+    if (!n) this.occhio();
+  }
   async webSocketMessage(ws, m) {
+    const [chi] = this.ctx.getTags(ws); if (chi === 'occhio') { if (typeof m !== 'string') this.immagine(m); return; }
+    if (chi === 'guarda') { if (typeof m !== 'string' || m.length > 200) return; if (m === 'v') { const v = this.volo?.get(ws); if (v) { v.n = Math.max(0, v.n - 1); v.q = Date.now(); } return; } let o; try { o = JSON.parse(m); } catch { return; } if (o?.t === 'testa' && Number.isFinite(o.gira) && Number.isFinite(o.inclina)) this.spargi('occhio', JSON.stringify({ t: 'testa', gira: Math.max(-90, Math.min(90, o.gira)), inclina: Math.max(-20, Math.min(20, o.inclina)) })); return; }
     if (typeof m !== 'string' || m.length > 4096) return; const [da] = this.ctx.getTags(ws);
     for (const r of ['app', 'k3', 'mac']) if (r !== da) this.spargi(r, m, ws);
     if (da !== 'app') { let o; try { o = JSON.parse(m); } catch { return; } if (o && typeof o === 'object') await this.daFuori(o); }
   }
-  webSocketClose(ws, c) { try { ws.close(c === 1005 || c === 1006 ? 1000 : c); } catch { /* già chiuso */ } this.presenze(); }
-  webSocketError() { this.presenze(); }
+  webSocketClose(ws, c) { try { ws.close(c === 1005 || c === 1006 ? 1000 : c); } catch { /* già chiuso */ } this.volo?.delete(ws); this.presenze(); if (/occhio|guarda/.test(this.ctx.getTags(ws)[0])) this.occhio(); }
+  webSocketError(ws) { this.volo?.delete(ws); this.presenze(); this.occhio(); }
 }
 
 class Errore extends Error { constructor(stato, m) { super(m); this.stato = stato; } }

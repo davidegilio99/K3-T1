@@ -88,6 +88,11 @@ async function chiama(ai, messages, tools, fine) {
   } catch (e) { ult = e; console.warn('Modello', m, e?.message); if (finita(e)) break; } } throw ult;
 }
 export async function trascrivi(ai, b, vocab = []) { let s = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); const r = await attesa(ai.run(VOCE, { audio: btoa(s), language: 'it', vad_filter: true, condition_on_previous_text: false, initial_prompt: ('Ehi K3, quanto mi resta per gli sfizi? Segna due ore di servizio. Ho speso dodici euro. Tira un d20. ' + vocab.slice(0, 40).join(', ')).slice(0, 600) }), 25000), t = txt(r?.text, 500); return /amara\.org|sottotitoli (?:creati|e revisione)|grazie per la visione|iscrivetevi al canale/i.test(t) ? '' : t; }
+export async function descrivi(ai, b) {
+  const u = new Uint8Array(b); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));
+  const r = await attesa(ai.run(MODELLI[0], { messages: [{ role: 'user', content: [{ type: 'text', text: 'Sei K3, un droide da scrivania curioso. Questa è la tua vista in questo momento. Di’ in italiano, in una o due frasi brevi, che cosa vedi davvero. Se è buio o sfocato dillo. Non inventare e non dire chi sono le persone.' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + btoa(s) } }] }], max_tokens: 200, temperature: .3, chat_template_kwargs: { enable_thinking: false } }), 25000);
+  const t = txt(r?.choices?.[0]?.message?.content ?? r?.response, 400); if (!t) throw Error('risposta vuota'); return t;
+}
 // parole che non esistono in italiano ma assomigliano a una che K3 conosce: «sfizzi», «Parvisse», «cappa tre»
 const lontane = (a, b) => { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = q; } return p[b.length]; };
 export function aggiusta(frase, vocab, note) {

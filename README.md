@@ -70,6 +70,11 @@ Scheda sullo schermo: `{"t":"scheda","tipo":"anello|conto|barre|lista|meteo|nume
 
 Ascolto: `{"t":"ascolta","on":true}` appena comincia la registrazione zittisce K3 (niente suoni, risposte spontanee o sveglie dei timer, che aspettano la fine); `{"t":"ascolta","on":false}` quando finisce. Senza il secondo si sblocca da solo dopo 40 secondi. Vale anche per il droide vero.
 
+## Guarda, il video in diretta
+La testa di K3 si collega a `wss://<indirizzo>/api/filo` con la chiave e `X-Ruolo: occhio`. Riceve `{"t":"camera","on":true|false}` e `{"t":"testa","gira":-90..90,"inclina":-20..20}`; quando è accesa manda immagini JPEG come messaggi binari (massimo 150 KB). Il programma è in `firmware/testa/`, ancora da provare su una scheda vera.
+Chi guarda usa `?ruolo=guarda` con la sessione dell'app e risponde `v` a ogni immagine: senza risposta se ne tengono al massimo tre in volo, e dopo 12 secondi viene scollegato. Le immagini non vengono salvate. Se nessuno guarda la telecamera è spenta. A K3 arriva `{"t":"guardato","on":1}` e lo schermo mostra DIRETTA.
+Per provare senza droide: Strumenti, Guarda, "Usa la telecamera di questo dispositivo".
+
 ## Collegare K3 e il Mac (quando arrivano i pezzi)
 WebSocket verso `wss://<indirizzo>/api/filo`, con le intestazioni:
 - `Authorization: Bearer <chiave>` (la trovi in Impostazioni, Rete)
