@@ -222,8 +222,8 @@
 <sc-if value="{{eliminabile}}"><button class="pl p2" onClick="{{eliminaP}}" style="height: 48px; flex: none">Elimina la parola</button></sc-if>
 </sc-if>
 <sc-if value="{{is.regola}}">
-<div class="k3t" style="position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--filo); flex: none">
-<sc-for list="{{sezioni}}" as="z"><button onClick="{{z.go}}" aria-pressed="{{z.on}}" style="position: relative; height: 44px; font-size: 15px; background: none; color: {{z.c}}; padding: 0; font-weight: 600">{{z.n}}</button></sc-for><span class="k3c" aria-hidden="true" style="position: absolute; bottom: -2px; height: 3px; left: {{lama2.l}}; right: {{lama2.r}}; opacity: {{lama2.o}}; transition: {{lama2.t}}; animation: {{lama2.a}}; background: var(--vivo); box-shadow: var(--luce); pointer-events: none"></span>
+<div class="k3t" style="display: flex; border-bottom: 1px solid var(--filo); flex: none">
+<sc-for list="{{sezioni}}" as="z"><button onClick="{{z.go}}" aria-pressed="{{z.on}}" style="flex: 1 1 auto; height: 44px; font-size: 15px; background: none; color: {{z.c}}; padding: 0; font-weight: 600; display: grid; place-items: center"><span style="position: relative; height: 100%; display: grid; place-items: center">{{z.n}}<span aria-hidden="true" style="position: absolute; bottom: -1px; left: 0; right: 0; height: 3px; background: var(--vivo); box-shadow: var(--luce); transform: scaleX({{z.k}}); transition: transform .25s ease"></span></span></button></sc-for>
 </div>
 <sc-if value="{{sez.occhi}}">
 <div aria-hidden="true" style="height: 188px; flex: none"></div>
@@ -231,16 +231,16 @@
 <div style="display: flex; justify-content: space-between; align-items: baseline; flex: none; margin-top: 6px"><h2 class="lb">Colore</h2><span style="font-size: 15px; color: var(--tt)">{{tonoN}}</span></div>
 <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 8px; flex: none; padding: 5px 3px 4px"><sc-for list="{{toniV}}" as="o"><button onClick="{{o.go}}" aria-label="Colore dello schermo: {{o.n}}" aria-pressed="{{o.on}}" style="min-width: 0; background: none; padding: 0; display: flex; flex-direction: column; gap: 7px; text-align: center; font-size: 14px; color: var(--t2)"><span style="height: 42px; border-radius: 6px; background: {{o.g}}; box-shadow: {{o.ring}}"></span>{{o.n}}</button></sc-for><label style="min-width: 0; display: flex; flex-direction: column; gap: 7px; text-align: center; font-size: 14px; color: var(--lk); cursor: pointer; position: relative"><span style="height: 42px; border-radius: 6px; background: {{tonoG}}; box-shadow: {{tonoR}}"></span>Scegli tu<input type="color" value="{{tonoVal}}" onChange="{{tonoSet}}" aria-label="Colore dello schermo: scegli tu" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer"></label></div>
 <p style="margin: 0; flex: none; font-size: 15px; color: var(--tt)">{{tonoTxt}}</p>
+<h2 class="lb" style="margin-top: 6px; flex: none">Prova le emozioni</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: none; padding-bottom: 2px">
+<sc-for list="{{proveE}}" as="o"><button onClick="{{o.go}}" aria-pressed="{{o.on}}" style="height: 46px; padding: 0 4px; background: {{o.bg}}; color: {{o.c}}; box-shadow: {{o.ring}}; font-weight: 600; font-size: 15px">{{o.n}}</button></sc-for>
+</div>
 <h2 class="lb" style="margin-top: 6px">Grafica</h2>
 <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: none">
 <sc-for list="{{stili}}" as="o"><button onClick="{{o.go}}" aria-pressed="{{o.on}}" style="padding: 5px 5px 6px; background: {{o.bg}}; color: {{o.c}}; box-shadow: {{o.ring}}; font-weight: 500; font-size: 15px; display: flex; flex-direction: column; gap: 5px"><img src="{{o.img}}" alt="" style="width: 100%; aspect-ratio: 320 / 170; display: block; border-radius: 3px">{{o.n}}</button></sc-for>
 </div>
 <p style="margin: 0; color: var(--tt)">{{stileTxt}}</p>
 <button class="pl p2" onClick="{{apriPieno}}" style="flex: none; height: 48px">A tutto schermo</button>
-<h2 class="lb" style="margin-top: 6px; flex: none">Prova le emozioni</h2>
-<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: none; padding-bottom: 12px">
-<sc-for list="{{proveE}}" as="o"><button onClick="{{o.go}}" aria-pressed="{{o.on}}" style="height: 46px; padding: 0 4px; background: {{o.bg}}; color: {{o.c}}; box-shadow: {{o.ring}}; font-weight: 600; font-size: 15px">{{o.n}}</button></sc-for>
-</div>
 </div>
 </sc-if>
 <sc-if value="{{sez.colori}}">
