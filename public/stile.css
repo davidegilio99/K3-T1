@@ -7,6 +7,8 @@
 :root{color-scheme:light;--f:#f4f1e9;--t:#1d2024;--t2:#333538;--tt:#5f605f;--num:#1e5bcd;--lk:#1e5bcd;--vivo:#1f5fd6;--medio:#5b88db;--alone:#7fa1df;--filo:#cdcbc6;--filo2:#dad8d1;--bordo:#c0bfba;--carta:#fbfaf7;--piatto:#e5e2db;--acc:#1f5fd6;--su:#ffffff;--anello:#1747a1;--att:#a2461a;--attf:#eecfbb;--cornice:#26282b;--luce:0 0 0 0 transparent;--ombra:rgba(40,36,28,.22);--premi:.93}
 html,body{margin:0;height:var(--alto,100vh);background:var(--f);overscroll-behavior:none;-webkit-text-size-adjust:100%}
 #app{position:absolute;top:0;left:0;width:100%;height:var(--alto,100vh);overflow:hidden}
+/* niente zoom con due dita o doppio tocco, e le pagine scorrono solo in verticale */
+html,body,#app,.scena,.k3{touch-action:pan-y}.k3 button,.k3 label,.k3 input,.k3 textarea{touch-action:pan-x pan-y}
 #margini{position:absolute;top:0;left:0;visibility:hidden;pointer-events:none;width:0;height:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 .scena{position:absolute;inset:0;overflow:hidden;background:var(--f)}
 .cornice{position:absolute;left:0;right:0;top:0;background:var(--cornice)}

@@ -66,6 +66,8 @@ class App extends Component {
     this.copia(); this.accendi().catch(() => this.setState({ avviso: 'Non riesco ad accendere K3: ricarica la pagina.' })); this.inizio();
     const rimisura = () => { const m = misura(); if (JSON.stringify(m) !== JSON.stringify(this.state.mis)) this.setState({ mis: m }); };
     for (const e of ['resize', 'orientationchange', 'pageshow']) addEventListener(e, rimisura); for (const t of [50, 300, 1000, 3000]) setTimeout(rimisura, t); new ResizeObserver(rimisura).observe(document.getElementById('margini'), { box: 'border-box' });
+    for (const e of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(e, (x) => x.preventDefault(), { passive: false }); // l'iPhone ignora maximum-scale: lo zoom si blocca qui
+    document.addEventListener('touchmove', (x) => { if (x.touches.length > 1) x.preventDefault(); }, { passive: false });
     addEventListener('focusout', () => setTimeout(() => { if (!/INPUT/.test(document.activeElement?.tagName)) scrollTo(0, 0); rimisura(); }, 80)); // chiusa la tastiera, tutto torna al suo posto addEventListener('online', () => { this.inizio(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.ac) this.ac.suspend().catch(() => {}); this.ricordaCuore(); this.spedisci(); } else { this.audio(); this.giroCasa++; this.risveglio(); this.inizio(); this.statoNotif(); if (!this.state.chi.k3) this.visto(); } });
     try { const t = JSON.parse(localStorage.getItem('k3-meteo')); if (t) this.setState({ tempo: t }); } catch (e) { /* niente meteo salvato */ } this.statoNotif();
