@@ -42,29 +42,14 @@ static const Emo EMO[NEMO] = {
 static int emoId(const char *s) { for (int i = 0; i < NEMO; i++) if (!strcmp(s, EMO[i].id)) return i; return -1; }
 
 // ---------------------------------------------------------------- parole sonore
-// curva: tratti separati da |, punti "millisecondi,altezza(0-100)"
+// curva: tratti separati da |, punti "millisecondi,altezza(0-100)", e davanti al tratto la lettera della voce: f fischio, n note, t trillo, v gola, u urlo, c elettrico
 struct Parola { char id[16]; char c[200]; };
-static Parola PAR[64] = {
-  {"ciao", "0,45 120,75|170,60 330,92"}, {"si", "0,55 90,60|130,82 230,86"}, {"no", "0,58 110,52|160,32 340,22"},
-  {"boh", "0,40 90,62 180,40|230,45 330,68 460,88"}, {"penso", "0,42 60,42|140,50 200,50|280,42 340,42|420,56 520,58"},
-  {"fatto", "0,50 70,50|100,64 170,64|200,80 360,80"}, {"errore", "0,30 160,28|210,30 460,10"}, {"domanda", "0,45 200,50 330,85"},
-  {"felice", "0,60 60,85 120,62 180,88 240,66 320,96"}, {"triste", "0,62 260,50 620,20"}, {"rabbia", "0,22 70,40|90,20 160,42|180,18 420,30"},
-  {"wow", "0,30 160,98|200,90 300,90"}, {"sonno", "0,48 350,58 900,12"}, {"pericolo", "0,92 60,70|80,92 140,70|160,92 220,70"},
-  {"acceso", "0,30 220,78|250,78 330,78"}, {"spento", "0,78 220,30|250,30 330,30"}, {"ora", "0,70 50,70|150,58 200,58"},
-  {"minuti", "0,58 45,58|75,58 120,58"}, {"gradi", "0,50 90,66 180,50"},
-  {"allarme", "0,85 110,85|150,70 260,70|300,85 410,85|450,70 560,70"}, {"vado", "0,40 80,52|110,48 190,62|220,56 300,72"},
-  {"bene", "0,50 180,72 340,60|400,66 560,88 760,74"}, {"guarda", "0,66 80,66|120,76 200,76|240,66 380,94"},
-  // nuove, per i riflessi
-  {"fusa", "0,16 80,23 160,16|185,16 265,24 345,16|370,17 450,26 560,18"}, {"paura", "0,88 40,74 80,90 120,72 160,86 200,66 240,78 300,54"},
-  {"giro", "0,70 120,40 240,66 360,34 480,58 640,22"}, {"ehi", "0,50 50,88|80,88 130,52"}, {"ecco", "0,60 50,60|80,92 220,96"},
-  {"uffa", "0,40 120,44 420,14"}, {"psst", "0,96 45,96|90,96 135,96"},
-};
-static int nPar = 30;
+#include "parole.h"
 static int parId(const char *s) { for (int i = 0; i < nPar; i++) if (!strcmp(s, PAR[i].id)) return i; return -1; }
 
 // ---------------------------------------------------------------- configurazione
-enum { PURO, METALLICO, RUVIDO, FISCHIO };
-static struct { int timbro; float tono, vel, vol, chiac, sonno; uint32_t col; bool fifone, brontolone, affettuoso; float occhi, vita; } cfg = {METALLICO, 0, 1, .7f, 3, 5, 0xd9c65a, false, false, false, 47, 6}; // occhi: altezza dei tuoi sopra il piano, cm. vita: quanto si muove da solo, 0-10
+enum { PURO, METALLICO, RUVIDO, FISCHIO, DROIDE };
+static struct { int timbro; float tono, vel, vol, chiac, sonno; uint32_t col; bool fifone, brontolone, affettuoso; float occhi, vita; } cfg = {DROIDE, 0, 1, .7f, 3, 5, 0xd9c65a, false, false, false, 47, 6}; // occhi: altezza dei tuoi sopra il piano, cm. vita: quanto si muove da solo, 0-10
 
 // ---------------------------------------------------------------- messaggi verso il Mac
 static char coda[24][220]; static int qa = 0, qb = 0;
@@ -73,18 +58,19 @@ const char *k3_msg(void) { if (qa == qb) return ""; const char *s = coda[qa]; qa
 
 // ---------------------------------------------------------------- voce
 // una frase diventa una lista di punti (tempo, altezza) divisi in tratti; k3_audio la suona
-struct Punto { float t, p; }; struct Tratto { int a, n; };
+struct Punto { float t, p; }; struct Tratto { int a, n; char v; unsigned s; }; // v voce, s seme: la stessa parola fa sempre gli stessi salti
 static Punto PT[640]; static Tratto TR[200]; static int nP = 0, nT = 0;
 static double vt = 0; static int vi = 0; static bool parla = false, orecchie = false; static double orecchieFino = 0; static float fraseLen = 0, vSemi = 0, vVel = 1, livOut = 0;
 static double fineParla = -9999;
-static void tratto() { if (nT < 200) TR[nT++] = {nP, 0}; }
+static void tratto(char v = 'f', unsigned s = 1) { if (nT < 200) TR[nT++] = {nP, 0, v, s}; }
 static void punto(float t, float p) { if (nP < 640 && nT) { PT[nP++] = {t, p}; TR[nT - 1].n++; } }
 // la stessa parola non suona mai identica (tempo, ampiezza, piega), ma la sagoma resta riconoscibile
 static float addCurva(const char *c, float t0) {
-  float fine = t0, kt = .86f + rnd() * .36f, kp = .8f + rnd() * .42f, su = (rnd() - .5f) * 12, piega = (rnd() - .5f) * 14; tratto();
+  float fine = t0, kt = .86f + rnd() * .36f, kp = .8f + rnd() * .42f, su = (rnd() - .5f) * 12, piega = (rnd() - .5f) * 14; unsigned seme = 5381; for (const char *q = c; *q; q++) seme = seme * 33 + (unsigned char)*q; bool nuovo = true;
   while (*c) {
-    if (*c == '|') { tratto(); c++; continue; }
+    if (*c == '|') { nuovo = true; c++; continue; }
     if (*c == ' ') { c++; continue; }
+    if (nuovo) { nuovo = false; tratto(strchr("fntvuc", *c) ? *c++ : 'f', seme += 7919); }
     char *e; float t = strtof(c, &e); if (e == c) break; c = e; if (*c == ',') c++;
     float p = strtof(c, &e); if (e == c) break; c = e; punto(t0 + t * kt, clampf(50 + (p - 50) * kp + su + piega * (t / 400 - .5f), 2, 100)); fine = t0 + t * kt;
   }
@@ -101,12 +87,15 @@ static float addNumero(int n, float t) {
   }
   return f;
 }
-// borbottio inventato: risponde al ritmo di quello che ha sentito
+// borbottio inventato: risponde al ritmo di quello che ha sentito, con le voci dell'umore del momento
+static int emo = NEUTRO;
 static float addBorbottio(int sillabe, float t) {
-  float p = 40 + rnd() * 25, f = t;
+  const char *V = emo == ARRABBIATO || emo == OFFESO ? "uvucf" : emo == SPAVENTATO ? "utfuf" : emo == TRISTE || emo == ASSONNATO || emo == ANNOIATO || emo == COMMOSSO ? "vfvfv" : emo == INNAMORATO ? "vftvf" : "fnnftnfcv";
+  int nv = (int)strlen(V); float p = 50 + rnd() * 22, f = t;
   for (int i = 0; i < sillabe; i++) {
-    float d = 60 + rnd() * 130, q = clampf(p + (rnd() - .45f) * 46, 12, 96); tratto(); punto(t, p); if (rnd() < .4f) punto(t + d * .5f, clampf(p + (rnd() - .5f) * 50, 10, 98)); punto(t + d, q);
-    p = q; f = t + d; t = f + 25 + rnd() * 60;
+    char v = V[(int)(rnd() * nv) % nv]; float d = (v == 'n' || v == 't' ? 110 + rnd() * 190 : v == 'v' ? 110 + rnd() * 150 : 45 + rnd() * 130), q = clampf(p + (rnd() - .45f) * 52, 24, 98);
+    tratto(v, (unsigned)(rnd() * 1e6f)); punto(t, p); if (v == 'f' && rnd() < .5f) punto(t + d * .5f, clampf(p + (rnd() - .4f) * 60, 20, 100)); punto(t + d, q);
+    p = clampf(q + (rnd() - .5f) * 24, 30, 92); f = t + d; t = f + 18 + rnd() * 45;
   }
   return f;
 }
@@ -116,7 +105,6 @@ static float addMotivo(int note, float t) {
   for (int i = 0; i < note; i++) { float p = base + S[g] * 25 / 12.f, d = bat * (rnd() < .3f || i == note - 1 ? 1.7f : .8f); tratto(); punto(t, p); punto(t + d, p + (i == note - 1 ? 1.5f : 0)); f = t + d; t = f + 45; g += (int)(rnd() * 5) - 2; g = g < 0 ? 1 : g > 7 ? 6 : g; }
   return f;
 }
-static int emo = NEUTRO;
 static float fraseT = 0;
 static void fraseInizio() { nP = nT = 0; fraseT = 0; }
 static void fraseVia() {
@@ -134,29 +122,50 @@ static void suona(const char *ids) { if (orecchie) return; // mentre ti ascolta 
 }
 int k3_parla(void) { return parla; }
 static float seno(float f) { f -= floorf(f); return sinf(f * 6.2831853f); }
+static unsigned mesc(unsigned x) { x ^= x >> 13; x *= 0x5bd1e995u; x ^= x >> 15; return x; }
+// Una voce per tratto. Tutto è calcolato qui: nessuna registrazione.
 void k3_audio(int16_t *out, int n, int freq) {
-  static float ph = 0, pm = 0, lp = 0, inc = 0, env = 0; static int ult = -1; float dt = 1000.f / freq, picco = 0;
+  static float ph = 0, pm = 0, lp = 0, inc = 0, env = 0, p2 = 0, p3 = 0, tv = 0, cont = 0, corr = 0, rum = 0, eco[2400]; static int ult = -1, passo = -1, ie = 0; static float salto = 1;
+  float dt = 1000.f / freq, picco = 0; const bool dro = cfg.timbro == DROIDE; const float baseHz = dro ? 300 : 220, tetto = freq * .42f; const int r1 = (int)fminf(2399, freq * .031f), r2 = (int)fminf(2399, freq * .047f);
   for (int i = 0; i < n; i++) {
     float s = 0;
     if (parla) {
       vt += dt * vVel;
       while (vi < nT && (TR[vi].n < 1 || vt > PT[TR[vi].a + TR[vi].n - 1].t + 30)) vi++;
-      if (vi >= nT) { if (vt > fraseLen) { parla = false; fineParla = now; env = 0; } }
+      if (vi >= nT) { if (vt > fraseLen + 60) { parla = false; fineParla = now; env = 0; } }
       else {
-        const Punto *p = PT + TR[vi].a; int m = TR[vi].n; float t = (float)vt;
+        const Tratto &T = TR[vi]; const Punto *p = PT + T.a; int m = T.n; float t = (float)vt;
         if (t >= p[0].t) {
-          if (ult != vi) { ult = vi; ph = pm = 0; inc = 0; env = 0; }
-          if (!(i & 15) || !inc) { int j = 0; while (j < m - 2 && t > p[j + 1].t) j++; float q = p[0].p; if (m > 1) q = mix(p[j].p, p[j + 1].p, clampf((t - p[j].t) / fmaxf(p[j + 1].t - p[j].t, 1), 0, 1)); inc = 220 * exp2f(q / 25 + vSemi / 12); }
-          float hz = inc, fine = p[m - 1].t, g = t > fine ? 1 - (t - fine) / 30 : 1, amp = .34f;
-          if (cfg.timbro == METALLICO) { pm += inc * 2.7f / freq; pm -= floorf(pm); hz += 420 * seno(pm); }
-          if (cfg.timbro == FISCHIO) { pm += 17.f / freq; hz += 34 * seno(pm); }
-          ph += hz / freq; ph -= floorf(ph);
-          if (cfg.timbro == RUVIDO) { lp += ((ph < .5f ? 1.f : -1.f) - lp) * clampf(6.28f * 2200 / freq, 0, 1); s = lp * .2f; }
-          else if (cfg.timbro == FISCHIO) s = (fabsf(ph * 4 - 2) - 1) * amp; else s = seno(ph) * amp;
-          env = fminf(1, env + dt / 8); s *= env * clampf(g, 0, 1);
+          bool capo = ult != vi; if (capo) { ult = vi; ph = pm = p2 = p3 = 0; env = 0; tv = 0; passo = -1; cont = 1; salto = 1; }
+          if (!(i & 15) || capo) { int j = 0; while (j < m - 2 && t > p[j + 1].t) j++; float q = p[0].p; if (m > 1) q = mix(p[j].p, p[j + 1].p, clampf((t - p[j].t) / fmaxf(p[j + 1].t - p[j].t, 1), 0, 1)); inc = baseHz * exp2f(q / 25 + vSemi / 12); if (capo) corr = inc; }
+          corr += (inc - corr) * clampf(dt / 12, 0, 1); tv += dt; // l'altezza scivola: le curve restano tonde
+          float hz = corr, fine = p[m - 1].t, g = clampf(t > fine ? 1 - (t - fine) / 26 : 1, 0, 1);
+          switch (T.v) {
+            case 'n': { // gradini di 42 ms con salti sempre uguali per la stessa parola, e sotto una seconda voce che ondeggia
+              int k = (int)(tv / 42); if (k != passo) { static const int8_t S[] = {0, 5, -4, 9, 0, -7, 12, 3, -2, 7}; passo = k; unsigned h = mesc(T.s + k * 977u); salto = k ? exp2f(S[h % 10] / 12.f) : 1; cont = inc; }
+              float u = tv - k * 42, a = clampf(u / 3, 0, 1) * clampf((40 - u) / 4, 0, 1); hz = fminf(cont * salto, tetto); ph += hz / freq; ph -= floorf(ph);
+              p2 += corr * .46f * (1 + .16f * seno(tv * .011f)) / freq; p2 -= floorf(p2); s = seno(ph) * .3f * a + seno(p2) * .12f; break; }
+            case 't': { float w = seno(tv * .0145f); hz = fminf(corr * exp2f(w * .3f), tetto); ph += hz / freq; ph -= floorf(ph); s = (seno(ph) + .12f * seno(2 * ph)) * .37f * (.72f + .28f * w); break; }
+            case 'v': { // gola: impulsi lenti che fanno risuonare una nota, come una bocca che si apre
+              float f0 = clampf(corr * .24f, 120, 480) * (1 + .03f * seno(tv * .006f)); p2 += f0 / freq; if (p2 >= 1) { p2 -= 1; ph = p3 = 0; } ph += corr / freq; p3 += fminf(corr * 2.6f, tetto) / freq;
+              float a = expf(-2.6f * p2) * clampf(p2 * 6, 0, 1) * clampf((1 - p2) * 5, 0, 1); s = (seno(ph) * .84f + seno(p3) * .13f) * a + seno(p2) * .1f; break; }
+            case 'u': { // urlo: l'altezza trema una novantina di volte al secondo, con un po' di fiato
+              rum += (rnd() * 2 - 1 - rum) * clampf(dt * 2.2f, 0, 1); p2 += (84 + 14 * seno(tv * .003f)) / freq; p2 -= floorf(p2); hz = fminf(corr * exp2f(.55f * seno(p2) + .95f * rum), tetto); ph += hz / freq; ph -= floorf(ph); p3 += fminf(hz * 1.51f, tetto) / freq; p3 -= floorf(p3);
+              float a = .62f + .38f * seno(p2 + .25f); s = (seno(ph) * .36f + seno(p3) * .17f + .12f * rum * seno(ph)) * a; break; }
+            case 'c': { p2 += 148.f / freq; p2 -= floorf(p2); ph += hz / freq; ph -= floorf(ph); s = sinf(ph * 6.2831853f + 2.1f * seno(p2)) * .27f + seno(2 * ph) * .05f; break; }
+            default: { float amp = .34f;
+              if (cfg.timbro == METALLICO) { pm += inc * 2.7f / freq; pm -= floorf(pm); hz += 420 * seno(pm); }
+              if (cfg.timbro == FISCHIO) { pm += 17.f / freq; hz += 34 * seno(pm); }
+              if (dro) hz *= 1 + .006f * seno(tv * .03f);
+              ph += hz / freq; ph -= floorf(ph);
+              if (cfg.timbro == RUVIDO) { lp += ((ph < .5f ? 1.f : -1.f) - lp) * clampf(6.28f * 2200 / freq, 0, 1); s = lp * .2f; }
+              else if (cfg.timbro == FISCHIO) s = (fabsf(ph * 4 - 2) - 1) * amp; else s = seno(ph) * amp + (dro ? .035f * seno(2 * ph) : 0); }
+          }
+          env = fminf(1, env + dt / 6); s *= env * g;
         }
       }
-    }
+      if (dro) { float e = eco[(ie + 2400 - r1) % 2400] * .2f + eco[(ie + 2400 - r2) % 2400] * .16f; eco[ie] = s + e * .55f; ie = (ie + 1) % 2400; s += e; } // piccola eco: la voce sembra uscire da un guscio
+    } else if (dro) { eco[ie] = 0; ie = (ie + 1) % 2400; }
     picco = fmaxf(picco, fabsf(s)); out[i] = (int16_t)(clampf(s * cfg.vol, -1, 1) * 32000);
   }
   if (!parla) ult = -1; livOut = mix(livOut, clampf(picco * 3, 0, 1), .5f);
@@ -420,9 +429,9 @@ void k3_cmd(const char *j) {
   }
   else if (!strcmp(t, "ricorda")) { umore = clampf(numr(j, "umore", umore), -1, 1); energia = clampf(numr(j, "energia", energia), .05f, 1); affetto = clampf(numr(j, "affetto", affetto), .1f, 1); } // stato d'animo salvato dall'ultima volta
   else if (!strcmp(t, "stimolo")) { str(j, "n", s, sizeof s); k3_stimolo(s); }
-  else if (!strcmp(t, "parola")) { char id[16]; if (!str(j, "id", id, sizeof id) || !str(j, "c", s, sizeof s)) return; int i = parId(id); if (i < 0) { if (nPar >= 64) return; i = nPar++; strcpy(PAR[i].id, id); } strcpy(PAR[i].c, s); }
+  else if (!strcmp(t, "parola")) { char id[16]; if (!str(j, "id", id, sizeof id) || !str(j, "c", s, sizeof s)) return; int i = parId(id); if (i < 0) { if (nPar >= 112) return; i = nPar++; strcpy(PAR[i].id, id); } strcpy(PAR[i].c, s); }
   else if (!strcmp(t, "config")) {
-    if (str(j, "timbro", s, sizeof s)) cfg.timbro = !strcmp(s, "puro") ? PURO : !strcmp(s, "ruvido") ? RUVIDO : !strcmp(s, "fischio") ? FISCHIO : METALLICO;
+    if (str(j, "timbro", s, sizeof s)) cfg.timbro = !strcmp(s, "puro") ? PURO : !strcmp(s, "ruvido") ? RUVIDO : !strcmp(s, "fischio") ? FISCHIO : !strcmp(s, "metallico") ? METALLICO : DROIDE;
     if (str(j, "stile", s, sizeof s)) { static const char *S[] = {"fessure", "ottiche", "visore", "nucleo", "matrice", "prima", "nebulosa", "iride", "buconero", "campo", "onda", "sfera", "plancia"}; for (int i = 0; i < 13; i++) if (!strcmp(s, S[i])) stile = i; }
     if (str(j, "colore", s, sizeof s) && *s == '#') cfg.col = (uint32_t)strtoul(s + 1, nullptr, 16);
     if (str(j, "toni", s, sizeof s)) { tono = *s == '#' && strlen(s) >= 15 && s[8] == '#'; if (tono) { tonP = (uint32_t)strtoul(s + 1, nullptr, 16) & 0xffffff; tonA = (uint32_t)strtoul(s + 9, nullptr, 16) & 0xffffff; } } // "#profondo #acceso", oppure "" per i colori di serie
