@@ -150,7 +150,7 @@ void k3_audio(int16_t *out, int n, int freq) {
               float st = 12 * log2f(230 * powf(inc / 900, .6f) / 110); int ot = (int)floorf(st / 12), g2 = 0; float r = st - ot * 12, m0 = 99; static const int8_t SC[] = {0, 3, 5, 7, 10, 12}; for (int8_t x : SC) if (fabsf(r - x) < m0) { m0 = fabsf(r - x); g2 = x; }
               float nota = 110 * exp2f((ot * 12 + g2) / 12.f); if (passo < 0) { passo = 0; cont = nota; } cont += (nota - cont) * clampf(dt / 24, 0, 1); hz = cont * (1 + .006f * seno(tv * .0052f));
               ph += hz / freq; ph -= floorf(ph); p2 += hz * 1.004f / freq; p2 -= floorf(p2); float ap = .35f + .65f * expf(-tv / 160); // il suono si apre all'inizio e poi si addolcisce
-              s = (seno(ph) + seno(p2)) * .27f + seno(2 * ph) * .2f * (.5f + .5f * ap) + seno(3 * p2) * .07f * ap; s *= clampf(tv / 16, 0, 1); break; }
+              s = seno(ph) * .36f + seno(p2) * .13f + seno(2 * ph) * .2f * (.5f + .5f * ap) + seno(3 * p2) * .07f * ap; s *= clampf(tv / 16, 0, 1); break; }
             case 'u': { // urlo: l'altezza trema una novantina di volte al secondo, con un po' di fiato
               rum += (rnd() * 2 - 1 - rum) * clampf(dt * 2.2f, 0, 1); p2 += (84 + 14 * seno(tv * .003f)) / freq; p2 -= floorf(p2); hz = fminf(corr * exp2f(.55f * seno(p2) + .95f * rum), tetto); ph += hz / freq; ph -= floorf(ph); p3 += fminf(hz * 1.51f, tetto) / freq; p3 -= floorf(p3);
               float a = .62f + .38f * seno(p2 + .25f); s = (seno(ph) * .36f + seno(p3) * .17f + .12f * rum * seno(ph)) * a; break; }
