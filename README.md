@@ -102,7 +102,7 @@ Passano i messaggi JSON di `firmware/k3.h` e `k3_cmd`, al massimo 4 KB l'uno. Qu
 - Le lezioni scritte come «Quando dico luna, balla» funzionano già in Parla. Le altre restano salvate e serviranno al Mac.
 - La voce parte dal primo tocco (lo impone l'iPhone) e si sente anche in silenzioso da iOS 17 in poi. Si cambia in Impostazioni, Carattere.
 - Ogni parola si può modificare toccandola in Suoni; quelle originali si possono sempre ripristinare.
-- Vocabolario: `app/parole.js` è l'unica copia (app, cervello e firmware). Dopo averlo cambiato: `sh firmware/compila.sh`, poi `npm run costruisci`. Una parola è una serie di tratti separati da `|`, ognuno con la lettera della voce e i punti `millisecondi,altezza`: `f` fischio, `n` note, `t` trillo, `v` gola, `u` urlo, `c` elettrico. Esempio: `f0,62 60,84|t95,84 190,92`.
+- Vocabolario: `app/parole.js` è l'unica copia (app, cervello e firmware). Dopo averlo cambiato: `sh firmware/compila.sh`, poi `npm run costruisci`. Una parola è una serie di tratti separati da `|`, ognuno con la lettera della voce e i punti `millisecondi,altezza`: `f` fischio, `n` note, `t` trillo, `v` basso, `u` urlo, `c` elettrico. Esempio: `f0,62 60,84|t95,84 190,92`.
 - Parole nuove: Suoni, Nuova parola. Si fischiano (`app/orecchio.js` trasforma il suono in disegno sul telefono, senza salvarlo né spedirlo), si disegnano o si fanno inventare. Al massimo 50. Il cervello online le conosce per significato e può usarle.
 - Tutti i suoni sono calcolati da `k3_audio`: nel progetto non ci sono registrazioni.
 - Font Oxanium e Saira Semi Condensed, licenza SIL Open Font License 1.1.

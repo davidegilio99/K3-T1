@@ -15,7 +15,7 @@ const STILI = { plancia: ['Plancia', 'Gli anelli cambiano forma con le emozioni:
 const parse = (c) => c.split('|').map((s) => { s = s.trim(); const v = /^[a-z]/.exec(s); return conVoce((v ? s.slice(1) : s).trim().split(/\s+/).map((p) => p.split(',').map(Number)), v?.[0]); });
 const lung = (a) => a.reduce((m, s) => Math.max(m, s[s.length - 1][0]), 0);
 const lim = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, r1 = (v) => Math.round(v * 10) / 10;
-// ogni voce ha il suo segno: note a gradini, trillo a onda, urlo a denti, gola doppia, elettrico tratteggiato
+// ogni voce ha il suo segno: note a gradini, trillo a onda, urlo a denti, basso doppio, elettrico tratteggiato
 const forma = (s, X, Y) => {
   const v = s.v || 'f', P = (t, p) => r1(X(t)) + ' ' + r1(Y(lim(p, 0, 100))), a = s[0][0], z = s[s.length - 1][0], linea = (d) => 'M' + s.map((p) => P(p[0], p[1] + d)).join('L'); if (v === 'f' || z - a < 24) return linea(0); if (v === 'v') return linea(4) + linea(-4);
   const in_ = (t) => { let j = 0; while (j < s.length - 2 && t > s[j + 1][0]) j++; const [q, w] = [s[j], s[j + 1]]; return mix(q[1], w[1], lim((t - q[0]) / ((w[0] - q[0]) || 1), 0, 1)); }; let d = '';
