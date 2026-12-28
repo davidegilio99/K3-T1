@@ -1,6 +1,7 @@
 // K3-T1, nucleo: carattere, faccia, voce e testa. Vedi k3.h.
 #include "k3.h"
 #include "font.h"
+#include "moto.h"
 #include <math.h>
 #include <string.h>
 #include <stdio.h>
@@ -63,7 +64,7 @@ static int parId(const char *s) { for (int i = 0; i < nPar; i++) if (!strcmp(s, 
 
 // ---------------------------------------------------------------- configurazione
 enum { PURO, METALLICO, RUVIDO, FISCHIO };
-static struct { int timbro; float tono, vel, vol, chiac, sonno; uint32_t col; bool fifone, brontolone, affettuoso; } cfg = {METALLICO, 0, 1, .7f, 3, 5, 0xd9c65a, false, false, false};
+static struct { int timbro; float tono, vel, vol, chiac, sonno; uint32_t col; bool fifone, brontolone, affettuoso; float occhi, vita; } cfg = {METALLICO, 0, 1, .7f, 3, 5, 0xd9c65a, false, false, false, 47, 6}; // occhi: altezza dei tuoi sopra il piano, cm. vita: quanto si muove da solo, 0-10
 
 // ---------------------------------------------------------------- messaggi verso il Mac
 static char coda[24][220]; static int qa = 0, qb = 0;
@@ -163,16 +164,32 @@ void k3_audio(int16_t *out, int n, int freq) {
 
 // ---------------------------------------------------------------- testa
 static float forza = 1; // quanto è intensa la reazione in corso
-struct Mossa { float g, i, ms; };
-static Mossa coM[12]; static int nM = 0; static double tieniFino = 0; static float tg = 0, ti = 0, gira = 0, incl = 0, extraG = 0, extraI = 0;
-static void mossa(float g, float i, float ms) { if (nM < 12) coM[nM++] = {g, i, ms}; }
+struct Mossa { float g, i, ms; bool lenta; };
+static Mossa coM[16]; static int nM = 0; static double tieniFino = 0; static float tg = 0, ti = 0, gira = 0, incl = 0, extraG = 0, extraI = 0;
+static Asse aG = {0, 0, 0, {0}, 0, 0, 0}, aI = {0, 0, 0, {0}, 0, 0, 0};
+static const float ALTO = K3_SU, BASSO = -K3_GIU;
+static float calma = 1; // quanto è lento: 1 normale, di più quando è stanco, triste o dorme
+static float durata(float gradi) { return (420 + 15 * fabsf(gradi)) * calma; } // millisecondi naturali per un movimento così lungo
+static void mossa(float g, float i, float ms, bool lenta = false) { if (nM < 16) coM[nM++] = {g, i, ms, lenta}; }
+static float latoDubbio = 0, base = K3_RIPOSO; // base: quanto deve alzare la testa per guardarti in faccia
+// Le mosse sono spostamenti rispetto a dove sta guardando: gradi di lato, gradi in su, millisecondi prima della prossima
+struct Gesto { const char *n; int q; float p[7][3]; bool lato; }; // lato: a caso verso destra o sinistra
+static const Gesto GES[] = {
+  {"annuisci", 4, {{0, -13, 270}, {0, 5, 270}, {0, -10, 270}, {0, 2, 260}}, false}, {"nega", 4, {{20, 0, 290}, {-19, 0, 330}, {15, 0, 300}, {-9, 0, 260}}, true},
+  {"balla", 6, {{24, 8, 330}, {-24, -8, 360}, {24, 8, 360}, {-22, -8, 360}, {0, 10, 280}, {0, -9, 280}}, true}, {"indietro", 2, {{0, 15, 210}, {0, 6, 900}}, false},
+  {"trema", 6, {{5, -4, 110}, {-5, -4, 110}, {5, -6, 110}, {-5, -6, 110}, {4, -4, 110}, {-4, -4, 110}}, true}, {"gira", 6, {{16, 7, 300}, {0, -9, 300}, {-16, 7, 300}, {0, 9, 300}, {12, -5, 300}, {-9, 3, 300}}, true},
+  {"cerca", 3, {{-36, 3, 1300}, {36, 5, 1700}, {0, 0, 700}}, true}, {"volta", 1, {{44, -9, 2300}}, true}, {"cenno", 2, {{0, -8, 280}, {0, 3, 260}}, false}, {"sbircia", 1, {{11, 6, 1100}}, true}, {"dondola", 4, {{13, 3, 470}, {-13, 3, 520}, {12, 3, 520}, {-12, 3, 500}}, true},
+  // gesti lenti: sono quelli che lo fanno sembrare vivo
+  {"dubbio", 3, {{15, 8, 1700}, {12, 11, 700}, {-11, 6, 1700}}, true}, {"riflette", 2, {{17, 9, 1900}, {13, 12, 1100}}, true}, {"abbassa", 2, {{4, -12, 1700}, {0, -9, 1500}}, true}, {"ciondola", 3, {{0, -9, 1600}, {0, -1, 420}, {3, -11, 1900}}, true}, {"coccola", 3, {{7, 2, 1100}, {-6, 4, 1300}, {3, 2, 900}}, true},
+  {"assopisce", 5, {{0, -8, 1900}, {0, -15, 1500}, {0, -4, 260}, {2, -12, 1700}, {0, -60, 2600}}, true}, // la testa cade, si riprende di colpo, poi cede
+  {"risveglio", 4, {{0, 7, 420}, {0, -1, 600}, {-14, 3, 800}, {10, 2, 900}}, true}, {"sospiro", 2, {{0, 5, 1300}, {0, -6, 1700}}, false},
+};
+static const char *gestoDi(int e) { switch (e) { case CONFUSO: return "dubbio"; case SORPRESO: return "indietro"; case PENSIEROSO: return "riflette"; case TRISTE: case COMMOSSO: return "abbassa"; case ASSONNATO: return "ciondola"; case FELICE: return "cenno"; case ENTUSIASTA: case DIVERTITO: return "dondola"; case INNAMORATO: return "coccola"; case ANNOIATO: return "sospiro"; case OFFESO: return "volta"; case CURIOSO: return "sbircia"; default: return ""; } }
 static void muovi(const char *m) {
-  static const float A[][3] = {{0, 14, 230}, {0, -14, 230}, {0, 12, 230}, {0, -8, 230}}, N[][3] = {{26, 0, 230}, {-26, 0, 230}, {22, 0, 230}, {-14, 0, 200}},
-    B[][3] = {{30, 12, 260}, {-30, -10, 260}, {30, 12, 260}, {-30, -10, 260}, {0, 14, 200}, {0, -12, 200}}, I[][3] = {{0, 16, 160}, {0, 4, 700}}, R[][3] = {{8, -4, 70}, {-8, -4, 70}, {8, -6, 70}, {-8, -6, 70}, {8, -4, 70}, {-8, -4, 70}},
-    G[][3] = {{18, 8, 220}, {0, -10, 220}, {-18, 8, 220}, {0, 12, 220}, {14, -6, 220}, {-10, 4, 220}}, S[][3] = {{-34, 4, 900}, {34, 4, 1100}, {0, 0, 300}}, V[][3] = {{44, -8, 1900}}, O[][3] = {{0, 9, 260}, {0, -3, 200}}, C[][3] = {{9, 7, 900}}, L[][3] = {{14, 3, 420}, {-14, 3, 420}, {14, 3, 420}, {-14, 3, 420}};
-  const float (*p)[3] = nullptr; int n = 0;
-  if (!strcmp(m, "annuisci")) p = A, n = 4; else if (!strcmp(m, "nega")) p = N, n = 4; else if (!strcmp(m, "balla")) p = B, n = 6; else if (!strcmp(m, "indietro")) p = I, n = 2; else if (!strcmp(m, "trema")) p = R, n = 6; else if (!strcmp(m, "gira")) p = G, n = 6; else if (!strcmp(m, "cerca")) p = S, n = 3; else if (!strcmp(m, "volta")) p = V, n = 1; else if (!strcmp(m, "cenno")) p = O, n = 2; else if (!strcmp(m, "sbircia")) p = C, n = 1; else if (!strcmp(m, "dondola")) p = L, n = 4;
-  if (!p) return; nM = 0; tieniFino = 0; float b = gira, k = (.55f + rnd() * .6f) * forza, v = rnd() < .5f ? -1 : 1, q = .8f + rnd() * .5f; if (n > 3 && rnd() < .4f) n -= 2; for (int i = 0; i < n; i++) mossa(b + p[i][0] * k * v, p[i][1] * k, p[i][2] * q); mossa(b, 0, 200);
+  const Gesto *p = nullptr; for (const Gesto &x : GES) if (!strcmp(m, x.n)) p = &x; if (!p) return;
+  bool lento = p >= GES + 11; nM = 0; tieniFino = 0; float b = clampf(tg, -70, 70), k = lento ? .8f + rnd() * .35f : clampf((.6f + rnd() * .5f) * forza, .45f, 1.3f), v = p->lato && rnd() < .5f ? -1 : 1, q = (lento ? .9f : .95f) + rnd() * .25f; int n = p->q; if (n > 3 && !lento && rnd() < .4f) n -= 2;
+  if (!strcmp(m, "dubbio")) latoDubbio = v;
+  for (int i = 0; i < n; i++) mossa(b + p->p[i][0] * k * v, base + p->p[i][1] * k, p->p[i][2] * q, lento && p->p[i][2] > 500);
 }
 
 // ---------------------------------------------------------------- stato
@@ -190,6 +207,7 @@ static struct { char tipo[16], tit[56], val[32], sub[72], a[56], b[56], v[400]; 
 static bool guardato = false;
 static float gx = 0, gy = 0; static double manoFino = 0; static float manoG = 0, manoA = 0;
 static struct { bool c; float g, a, s, media, piega; double da, perso, vistoVicino; bool cercato, triste; } viso = {false, 0, 0, 0, 0, 0, -1, -60000, 0, true, true};
+static struct { bool attivo; float g, cm; double ultimo; } rad = {false, 0, 100, 0}; // persona vista dal radar: angolo e distanza, ripuliti dai salti
 static struct { float liv, fondo, prec, picco; bool voce; double da, sopra, sotto, botto; int sill; bool su; double attesa; bool vero; } mic = {0, .02f, 0, 0, false, 0, 0, 0, -9999, 0, false, 0, false};
 static double occhioDaFino[2] = {0, 0}; // occhio chiuso (occhiolino, dito nell'occhio)
 
@@ -197,8 +215,8 @@ static void faccia(int e, float ms) {
   if (e < 0) return; if (emo != e) { char b[64]; snprintf(b, sizeof b, "{\"t\":\"faccia\",\"e\":\"%s\"}", EMO[e].id); msg(b); }
   emo = e; emoFino = ms > 0 ? now + ms : 0;
 }
-static void sveglia() { ultimo = now; if (dorme) { dorme = false; emo = NEUTRO; emoFino = 0; msg("{\"t\":\"evento\",\"n\":\"sveglio\"}"); } }
-static void addormenta(bool suono) { if (dorme) return; dorme = true; sonnoDa = now; nM = 0; faccia(ASSONNATO, 0); if (suono) suona("sonno"); msg("{\"t\":\"evento\",\"n\":\"dorme\"}"); }
+static void sveglia() { ultimo = now; if (dorme) { dorme = false; emo = NEUTRO; emoFino = 0; muovi("risveglio"); msg("{\"t\":\"evento\",\"n\":\"sveglio\"}"); } }
+static void addormenta(bool suono) { if (dorme) return; dorme = true; sonnoDa = now; faccia(ASSONNATO, 0); muovi("assopisce"); if (suono) suona("sonno"); msg("{\"t\":\"evento\",\"n\":\"dorme\"}"); }
 
 // ---------------------------------------------------------------- stato d'animo
 // umore -1..1 (buono/cattivo), energia 0..1, affetto 0..1 (confidenza), torto: offese non ancora perdonate
@@ -276,7 +294,7 @@ static bool scena(const char *n, int volte) {
   const Scena &c = SCE[scelta]; recenti[nRec] = scelta; nRec = (nRec + 1) % 12;
   // prima volta più intensa, poi via via più contenuta; stanco = lento e piccolo
   forza = clampf((1.2f - volte * .12f) * (.7f + energia * .5f) * (.85f + rnd() * .3f), .5f, 1.35f); float ms = c.ms * (.8f + rnd() * .5f);
-  faccia(c.e, ms + (c.e2 >= 0 && c.e2 < NEMO ? 200 : 0)); if (*c.mossa) muovi(c.mossa); unaDi(c.dice, daDire, sizeof daDire); direA = now + 40 + rnd() * (220 + 320 * (1 - energia));
+  faccia(c.e, ms + (c.e2 >= 0 && c.e2 < NEMO ? 200 : 0)); muovi(*c.mossa ? c.mossa : rnd() < .7f ? gestoDi(c.e) : ""); unaDi(c.dice, daDire, sizeof daDire); direA = now + 40 + rnd() * (220 + 320 * (1 - energia));
   poi.quando = 0; if (c.e2 >= 0) { poi.occhio = c.e2 == OCCHIO; poi.e = c.e2; poi.ms = 1800 + rnd() * 1600; poi.quando = now + (poi.occhio ? 350 + rnd() * 700 : ms); unaDi(c.dice2, poi.dice, sizeof poi.dice); }
   return true;
 }
@@ -309,7 +327,7 @@ void k3_stimolo(const char *n) {
 
 // ---------------------------------------------------------------- sensi
 void k3_ora(int h, int m, int s) { hh = h; mm = m; ss = (float)s; oraDa = now; }
-void k3_voce_da(float g) { sveglia(); nM = 0; tieniFino = 0; mossa(clampf(g, -90, 90), 4, 5000); faccia(CURIOSO, 3500); }
+void k3_voce_da(float g) { sveglia(); nM = 0; tieniFino = 0; mossa(clampf(g, -90, 90), base + 3, 5000); faccia(CURIOSO, 3500); }
 void k3_mano(float g, float a) { manoG = g; manoA = a; manoFino = now + 500; ultimo = now; }
 void k3_viso(int c, float g, float a, float s, float piega) {
   if (c) {
@@ -319,6 +337,15 @@ void k3_viso(int c, float g, float a, float s, float piega) {
     if (s > viso.media * 1.4f && now - viso.da > 1500) { if (!viso.vistoVicino) viso.vistoVicino = now; else if (now - viso.vistoVicino > 250) k3_stimolo("vicino"); } else viso.vistoVicino = 0;
     viso.media = mix(viso.media, s, s > viso.media ? .012f : .05f);
   } else if (viso.c) { viso.c = false; viso.perso = now; }
+}
+// Il radar dà direzione e distanza, non l'altezza: quanto alzare la testa si ricava dalla distanza e dall'altezza degli occhi (config "occhi", cm sopra il piano).
+// Chi sta fermo sparisce spesso dal radar: prima di dire che è andato via si aspetta.
+void k3_radar(int c, float g, float cm) {
+  if (c && cm > 5) {
+    bool nuovo = !viso.c || !rad.attivo; rad.attivo = true; rad.ultimo = now; rad.g = nuovo ? g : mix(rad.g, g, .35f); rad.cm = nuovo ? cm : mix(rad.cm, cm, .3f);
+    float h = cfg.occhi + 43 * clampf((rad.cm - 130) / 90, 0, 1), a = clampf(atan2f(h - 16, rad.cm) * 57.29578f, 0, ALTO); // lontano di solito si sta in piedi
+    k3_viso(1, clampf(rad.g, -90, 90), a, clampf(40 / rad.cm, .05f, 1), 0);
+  } else if (rad.attivo && now - rad.ultimo > 20000) { rad.attivo = false; k3_viso(0, 0, 0, 0, 0); }
 }
 void k3_mic(float l) {
   // ascolta: distingue un botto da una voce, segue il ritmo delle sillabe
@@ -363,14 +390,14 @@ static bool str(const char *j, const char *k, char *o, size_t n) {
 static float numr(const char *j, const char *k, float d) { const char *p = campo(j, k); if (!p) return d; if (*p == 't') return 1; if (*p == 'f') return 0; char *e; float v = strtof(p, &e); return e == p || !isfinite(v) ? d : v; }
 void k3_cmd(const char *j) {
   char t[16], s[200]; if (!str(j, "t", t, sizeof t)) return; mic.attesa = 0; if (!strcmp(t, "faccia") || !strcmp(t, "suono") || !strcmp(t, "ferma") || !strcmp(t, "dormi")) scenaFerma();
-  if (!strcmp(t, "faccia")) { sveglia(); str(j, "e", s, sizeof s); faccia(emoId(s), numr(j, "ms", 6000)); if (timerB && now - timerA > 1500) occhiFino = now + 2600; }
+  if (!strcmp(t, "faccia")) { sveglia(); str(j, "e", s, sizeof s); faccia(emoId(s), numr(j, "ms", 6000)); if (!nM && now >= tieniFino && emo != NEUTRO) muovi(gestoDi(emo)); if (timerB && now - timerA > 1500) occhiFino = now + 2600; }
   else if (!strcmp(t, "schermo")) { sveglia(); str(j, "testo", testo, sizeof testo); testoDa = now + (emo == NEUTRO ? 0 : 900); testoFino = *testo ? testoDa + clampf(numr(j, "ms", 5000), 500, 60000) : 0; occhiFino = 0; }
   else if (!strcmp(t, "suono")) {
     const char *p = campo(j, "frase"); if (!p || *p != '[') return; size_t i = 0;
     for (p++; *p && *p != ']' && i + 1 < sizeof s; p++) if (*p == ',') s[i++] = ' '; else if (*p != '"' && *p != ' ') s[i++] = *p;
     s[i] = 0; if (str(j, "emozione", t, sizeof t) && emoId(t) >= 0) faccia(emoId(t), 6000); suona(s);
   }
-  else if (!strcmp(t, "testa")) { sveglia(); if (str(j, "mossa", s, sizeof s)) muovi(s); else { nM = 0; tieniFino = 0; mossa(clampf(numr(j, "gira", 0), -90, 90), clampf(numr(j, "inclina", 0), -20, 20), numr(j, "ms", 5000)); scalaFino = now + 2400; } }
+  else if (!strcmp(t, "testa")) { sveglia(); if (str(j, "mossa", s, sizeof s)) muovi(s); else { nM = 0; tieniFino = 0; mossa(clampf(numr(j, "gira", 0), -90, 90), clampf(numr(j, "inclina", 0), BASSO, ALTO), numr(j, "ms", 5000)); scalaFino = now + 2400; } }
   else if (!strcmp(t, "luce")) { sveglia(); luce = numr(j, "on", 0) > 0; luceFino = now + 2300; occhiFino = 0; }
   else if (!strcmp(t, "timer")) { float sec = clampf(numr(j, "sec", 0), 0, 86400); timerA = now - fmaxf(0, numr(j, "tot", sec) - sec) * 1000.; timerB = sec > 0 ? now + sec * 1000. : 0; sveglia(); occhiFino = 0;
     str(j, "nome", tNome, sizeof tNome); str(j, "suono", tSuono, sizeof tSuono); static const char *K[2][3] = {{"s1", "t1", "n1"}, {"s2", "t2", "n2"}};
@@ -400,12 +427,12 @@ void k3_cmd(const char *j) {
     if (str(j, "colore", s, sizeof s) && *s == '#') cfg.col = (uint32_t)strtoul(s + 1, nullptr, 16);
     if (str(j, "toni", s, sizeof s)) { tono = *s == '#' && strlen(s) >= 15 && s[8] == '#'; if (tono) { tonP = (uint32_t)strtoul(s + 1, nullptr, 16) & 0xffffff; tonA = (uint32_t)strtoul(s + 9, nullptr, 16) & 0xffffff; } } // "#profondo #acceso", oppure "" per i colori di serie
     if (str(j, "indole", s, sizeof s)) { cfg.fifone = !strcmp(s, "fifone"); cfg.brontolone = !strcmp(s, "brontolone"); cfg.affettuoso = !strcmp(s, "affettuoso"); }
-    cfg.tono = clampf(numr(j, "tono", cfg.tono), -12, 12); cfg.vel = clampf(numr(j, "vel", cfg.vel * 100), 60, 160) / 100; cfg.vol = clampf(numr(j, "vol", cfg.vol * 100), 0, 100) / 100; cfg.chiac = clampf(numr(j, "chiac", cfg.chiac), 0, 10); cfg.sonno = clampf(numr(j, "sonno", cfg.sonno), 1, 30);
+    cfg.tono = clampf(numr(j, "tono", cfg.tono), -12, 12); cfg.vel = clampf(numr(j, "vel", cfg.vel * 100), 60, 160) / 100; cfg.vol = clampf(numr(j, "vol", cfg.vol * 100), 0, 100) / 100; cfg.chiac = clampf(numr(j, "chiac", cfg.chiac), 0, 10); cfg.sonno = clampf(numr(j, "sonno", cfg.sonno), 1, 30); cfg.occhi = clampf(numr(j, "occhi", cfg.occhi), 20, 90); cfg.vita = clampf(numr(j, "vita", cfg.vita), 0, 10);
   }
 }
 
 // ---------------------------------------------------------------- pensa
-static double sguardoA = 0, girettoA = 4000, batteA = 2500; static float batte = 0;
+static double sguardoA = 0, batteA = 2500; static float batte = 0;
 static struct { float o, t, k, b, a, x, y, i, piega, r, g, bl; int forma; } F = {0, 0, 0, 0, 0, 0, 0, 0, 0, 217, 198, 90, 0};
 
 // ---------------------------------------------------------------- disegna
@@ -952,13 +979,30 @@ void k3_tick(float dt) {
   if (timerB && now >= timerB && !orecchie) { timerB = 0; sveglia(); msg("{\"t\":\"evento\",\"n\":\"timer\"}"); fineFino = now + 4200; occhiFino = 0; strcpy(tFine, tNome); faccia(SORPRESO, 6500); suona(*tSuono ? tSuono : "allarme allarme"); }
   if (!dorme && !timerB && !mic.voce && now - ultimo > cfg.sonno * 60000) addormenta(true);
   if (now > chiacchiera) { chiacchiera = now + (26 - cfg.chiac * 2.2f) * 1000 * (.6f + rnd() * .8f); if (cfg.chiac > 0 && !dorme && !parla && emo == NEUTRO && !mic.voce && !timerB && vista == V_OCCHI) { scena(offeso ? "_offeso" : "_noia", 0); } }
-  // testa
-  if (now >= tieniFino) {
-    if (nM) { tg = clampf(coM[0].g, -90, 90); ti = clampf(coM[0].i, -20, 20); tieniFino = now + coM[0].ms; memmove(coM, coM + 1, sizeof(Mossa) * (size_t)--nM); }
-    else { if (now > girettoA) { girettoA = now + 3500 + rnd() * 5000; if (!visto) tg = dorme || rnd() < .5f ? 0 : rnd() * 44 - 22; }
-      if (visto) tg = now < manoFino ? manoG : viso.g; ti = EMO[emo].g + extraI + (visto ? (now < manoFino ? manoA : viso.a) * .5f : 0); }
-  }
-  float m = 230 * s; gira += clampf((clampf(tg + extraG, -90, 90) - gira) * fminf(1, s * 9), -m, m); incl += clampf((clampf(ti, -20, 20) - incl) * fminf(1, s * 9), -m, m);
+  // testa: decide dove andare, poi ci va piano (vedi Asse)
+  { static float posaG = 0, posaI = 0, metaG = 0, metaI = 0; static double posaA = 5000, miraDa = 0; static bool dormiva = false; float ms = 0; bool lenta = false;
+    calma = dorme ? 2 : clampf(1.25f - energia * .4f, .8f, 1.25f) * (emo == TRISTE || emo == ANNOIATO ? 1.35f : emo == ASSONNATO ? 1.6f : emo == INNAMORATO || emo == COMMOSSO ? 1.25f : emo == ENTUSIASTA || emo == DIVERTITO ? .8f : emo == SPAVENTATO ? .6f : 1);
+    float alto = viso.c ? (rad.attivo ? viso.a : K3_RIPOSO + viso.a * .5f) : now - viso.perso < 8000 ? base : (float)K3_RIPOSO; if (now < manoFino) alto = K3_RIPOSO + manoA * .5f;
+    if (fabsf(alto - base) > (rad.attivo ? 2.5f : 1.f)) base = alto;
+    if (now >= tieniFino && nM) { tg = clampf(coM[0].g, -90, 90); ti = clampf(coM[0].i, BASSO + 2, ALTO); ms = coM[0].ms; lenta = coM[0].lenta; tieniFino = now + ms; memmove(coM, coM + 1, sizeof(Mossa) * (size_t)--nM); if (!nM) posaA = now + ms + 1800 + rnd() * 2500; }
+    else if (now >= tieniFino) {
+      if (dorme != dormiva) { dormiva = dorme; posaG = posaI = 0; posaA = now + 4000; }
+      if (now > posaA) { // piccoli movimenti spontanei: più è vivace, più sono frequenti
+        float viv = cfg.vita / 6 * (.6f + energia * .7f); posaA = now + (dorme ? 5200 : 3200) + rnd() * 5200 / fmaxf(viv, .15f);
+        if (dorme) posaI = posaI > .5f ? 0 : 3 + rnd() * 2; // respira
+        else if (cfg.vita < .5f) posaG = posaI = 0;
+        else if (visto) { posaG = (rnd() - .5f) * 9; posaI = (rnd() - .5f) * 6; if (rnd() < .35f) posaG = posaI = 0; } // ti guarda, ma non è una statua
+        else { posaG = rnd() < .4f ? 0 : (rnd() - .5f) * 56; posaI = (rnd() - .55f) * 14; }
+      }
+      float g = visto ? (now < manoFino ? manoG : viso.g) + posaG : dorme ? tg : posaG, i = dorme ? BASSO + 2 + posaI : base + EMO[emo].g * .75f + extraI + posaI; g = clampf(g, -88, 88); i = clampf(i, BASSO + 2, ALTO);
+      bool corre = fabsf(aG.v) > 2.5f; // da fermo aspetta che valga la pena; quando è già in moto segue senza strappi
+      if (fabsf(g - tg) > (corre || !visto ? .4f : 4) || (fabsf(g - tg) > 1.5f && now - miraDa > 1500)) { tg = g; miraDa = now; }
+      if (fabsf(i - ti) > (fabsf(aI.v) > 4 ? .4f : 1.8f)) ti = i;
+    }
+    float mg = clampf(tg + extraG, -90, 90), mi = clampf(ti + (mic.voce && !dorme ? 3 : 0), BASSO, ALTO);
+    // una mossa rapida dura quanto dice lei, una lenta riempie il suo tempo, lo sguardo prende il tempo naturale
+    for (int k = 0; k < 2; k++) { Asse &q = k ? aI : aG; float &m = k ? metaI : metaG, n = k ? mi : mg, d = durata(n - q.x) * (k ? 1.1f : 1); if (fabsf(n - m) <= .3f) continue; m = n; tragitto(q, n, lenta ? clampf(ms * .78f, d, d * 3) : ms > 0 ? fminf(ms, d) : fmaxf(d, 650)); }
+    avanti(aG, s); avanti(aI, s); gira = clampf(aG.x, -90, 90); incl = clampf(aI.x, BASSO, ALTO); }
   // sguardo: gli occhi arrivano prima della testa (+ = destra dello schermo, cioè sinistra del droide)
   if (now > sguardoA) { sguardoA = now + 900 + rnd() * 2600; if (rnd() < .45f || now < testoFino) gx = gy = 0; else { gx = rnd() * 90 - 45; gy = emo == PENSIEROSO ? -24 : rnd() * 28 - 14; } }
   float bx = gx, by = gy; if (visto) { float g = now < manoFino ? manoG : viso.g, a = now < manoFino ? manoA : viso.a; bx = clampf(-(g - gira) * 2.4f - g * .7f, -56, 56); by = clampf(-a * 1.5f, -30, 30); }
@@ -966,7 +1010,7 @@ void k3_tick(float dt) {
   if (visto && !dorme) { static double via = 6000, fin = 0; static float vx = 0, vy = 0; if (now > via) { via = now + 3500 + rnd() * 6000; fin = now + 450 + rnd() * 800; vx = (rnd() - .5f) * 90; vy = (rnd() - .5f) * 34; if (emo == NEUTRO && rnd() < .45f) { static const int M[] = {CURIOSO, FURBO, FELICE, PENSIEROSO}; emo = umore < -.3f ? ANNOIATO : M[(int)(rnd() * 4)]; emoFino = now + 700 + rnd() * 900; forza = .6f; } } if (now < fin) bx = vx, by = vy; }
   if ((emo == OFFESO || emo == ANNOIATO) && !dito.giu) { bx = gx < 0 ? -48 : 48; by = 12; }
   if (dito.giu) { bx = clampf((dito.x - 240) * .25f, -56, 56); by = clampf((dito.y - 128) * .3f, -30, 30); }
-  if (dorme) bx = by = 0; F.x = mix(F.x, bx, q * .8f); F.y = mix(F.y, by, q * .8f); F.piega = mix(F.piega, viso.c && !dorme ? clampf(viso.piega, -25, 25) * .7f : emo == CONFUSO ? 7 : 0, q * .5f);
+  if (dorme) bx = by = 0; F.x = mix(F.x, bx, q * .8f); F.y = mix(F.y, by, q * .8f); F.piega = mix(F.piega, viso.c && !dorme ? clampf(viso.piega, -25, 25) * .7f : emo == CONFUSO ? 11 * (latoDubbio < 0 ? -1 : 1) : 0, q * .5f);
   // forma degli occhi: emozione più umore di fondo
   Emo e = EMO[emo]; if (emo == NEUTRO) { if (umore > 0) e.b = umore * .3f; else { e.t = -umore * .22f; e.k = umore * .16f; } } { float z = forza; e.o = 1 + (e.o - 1) * z; e.t *= .6f + .4f * z; e.k *= z; e.b *= .5f + .5f * z; e.a *= z; } if (emo == DIVERTITO) F.y += sinf((float)fmod(now / 55, 6.28318)) * 2.2f; if (mic.voce) e.o *= 1 + mic.liv * .12f;
   F.o = mix(F.o, e.o, q); F.t = mix(F.t, e.t, q); F.k = mix(F.k, e.k, q); F.b = mix(F.b, e.b, q); F.a = mix(F.a, e.a, q); 

@@ -45,7 +45,7 @@ Nel pannello del Worker aggiungi il segreto `NUOVA_PASSWORD` (almeno 10 caratter
 | `public/rime/` | parole per le rime: `it.txt` dalla più usata, `en.txt` una riga per ogni suono |
 | `src/avvisi.js` | notifiche web push |
 | `public/` | quello che Cloudflare pubblica, già pronto |
-| `firmware/` | motore di K3: la Plancia è `sPlancia()`, le forme delle emozioni sono la tabella `PLA` |
+| `firmware/` | motore di K3, movimenti in `moto.h`, prova di servo e radar in `prova_corpo/`: la Plancia è `sPlancia()`, le forme delle emozioni sono la tabella `PLA` |
 | `strumenti/` | `costruisci.mjs` rifà `public/` da `app/` |
 
 Dopo una modifica in `app/`: `npm install`, poi `npm run costruisci`, e carica anche `public/`.
@@ -70,10 +70,14 @@ Scheda sullo schermo: `{"t":"scheda","tipo":"anello|conto|barre|lista|meteo|nume
 
 Ascolto: `{"t":"ascolta","on":true}` appena comincia la registrazione zittisce K3 (niente suoni, risposte spontanee o sveglie dei timer, che aspettano la fine); `{"t":"ascolta","on":false}` quando finisce. Senza il secondo si sblocca da solo dopo 40 secondi. Vale anche per il droide vero.
 
-## Guarda, il video in diretta
-La testa di K3 si collega a `wss://<indirizzo>/api/filo` con la chiave e `X-Ruolo: occhio`. Riceve `{"t":"camera","on":true|false}` e `{"t":"testa","gira":-90..90,"inclina":-20..20}`; quando è accesa manda immagini JPEG come messaggi binari (massimo 150 KB). Il programma è in `firmware/testa/`, ancora da provare su una scheda vera.
-Chi guarda usa `?ruolo=guarda` con la sessione dell'app e risponde `v` a ogni immagine: senza risposta se ne tengono al massimo tre in volo, e dopo 12 secondi viene scollegato. Le immagini non vengono salvate. Se nessuno guarda la telecamera è spenta. A K3 arriva `{"t":"guardato","on":1}` e lo schermo mostra DIRETTA.
-Per provare senza droide: Strumenti, Guarda, "Usa la telecamera di questo dispositivo".
+## Senza telecamera (28 dicembre 2026)
+K3 non ha più la telecamera né la seconda scheda: niente gesti, visi, foto e diretta. "Guarda" non compare più in Strumenti; il codice (`app/guarda.js`, il ruolo `occhio` in `src/worker.js`, `firmware/testa/`) resta fermo, nel caso tornasse.
+Per dare l'idea di guardarti usa il radar: `k3_radar` riceve direzione e distanza e ricava quanto alzare la testa dall'altezza dei tuoi occhi (Impostazioni, Carattere, Sguardo).
+
+## Movimenti
+Ogni spostamento della testa è una curva a strappo minimo (`firmware/moto.h`): parte e si ferma piano, e se cambia idea riparte dalla velocità di quel momento. `k3_gira` e `k3_inclina` vanno mandati al servo così come sono, almeno 50 volte al secondo. L'inclinazione va da -20 a +30 gradi.
+Gesti nuovi, da usare con `{"t":"testa","mossa":"..."}`: `dubbio`, `riflette`, `abbassa`, `ciondola`, `coccola`, `sospiro`, `assopisce`, `risveglio`. Partono da soli con l'emozione giusta. `{"t":"config","vita":0-10,"occhi":20-90}` regola quanto si muove da solo e l'altezza dei tuoi occhi in centimetri sopra il piano.
+`firmware/prova_corpo/` è una prova per i soli servo e radar, da caricare appena arrivano i pezzi.
 
 ## Collegare K3 e il Mac (quando arrivano i pezzi)
 WebSocket verso `wss://<indirizzo>/api/filo`, con le intestazioni:

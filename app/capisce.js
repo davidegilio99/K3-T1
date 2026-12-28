@@ -40,7 +40,6 @@ export function capisci(testo, ora = Date.now(), noti = []) {
   if (/^(?:vado via|esco|sto uscendo|spegni (?:lo )?studio)\b/.test(s)) return { k: 'momento', m: 'esco' };
   if (/^(?:sono (?:arrivato|tornato|a casa|rientrato)|accendi (?:lo )?studio)\b/.test(s)) return { k: 'momento', m: 'torno' };
   if (/^buon ?giorno\b/.test(s)) return { k: 'momento', m: 'giorno' }; if (/^buona ?notte\b/.test(s)) return { k: 'momento', m: 'notte' };
-  if (/^(?:(?:fammi vedere|mostrami) (?:che cosa|cosa|quello che|quel che) vedi|apri (?:la tua |la )?(?:telecamera|diretta)|fammi guardare (?:dai|con i) tuoi occhi)/.test(s)) return { k: 'apri', p: 'guarda' };
   if ((m = /^(?:ricordami|ricorda|promemoria)\b[\s:,]*(.*)$/.exec(s))) { const w = quando(m[1], ora), come = new Map(o.split(/[\s,]+/).map((x) => [x.toLowerCase(), x])); return w.resto ? { k: 'prom', t: su(w.resto.split(' ').map((x) => come.get(x) ?? x).join(' ')), q: w.q, r: w.r, v: w.v } : { k: 'apri', p: 'prom' }; }
   if ((m = /^(?:segna(?:ti)?|idea|appunta(?:ti)?|annota)\b[\s:,]*(.*)$/i.exec(o))) return m[1] ? { k: 'idea', t: su(m[1]) } : { k: 'apri', p: 'idee' };
   if (/\b(?:che cosa|cosa|che) (?:devo|c['’]è da) comprare\b|\blista della spesa\??$/.test(s) && !/aggiungi|metti/.test(s)) return { k: 'lista' };
