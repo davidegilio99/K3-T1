@@ -979,9 +979,9 @@ static void vSotto() { // la traduzione di quello che sta dicendo, in basso. Dov
   bool su = SO.n && now < SO.fine && vista != V_AVVIO && vista != V_TESTO && vista != V_SCHEDA && vista != V_CUORE && vista != V_ORA && !(now >= testoDa - 400 && now < testoFino); a = clampf(a + (su ? dt / 160 : -dt / 260), 0, 1); if (vista == V_CUORE || vista == V_TESTO || vista == V_SCHEDA) a = 0; if (a <= 0 || !SO.n) return;
   int k = 0; if (parla) { while (k < SO.n - 1 && vt >= SO.w[k + 1].da - 60) k++; } else k = SO.n - 1; const float sz = 23; int da = 0, z = 0; // pagine: solo le parole che ci stanno
   for (int i = 0; i < SO.n; i++) { if (i > da && larg(SO.t + SO.w[da].a, SO.t + SO.w[i].b, sz) > 292) { if (k < i) break; da = i; } z = i; }
-  int W = K3_W * Z; for (int y = 128 * Z; y < K3_H * Z; y++) { float b = 1 - a * .93f * clampf((y / (float)Z - 128) / 13, 0, 1); for (int x = 0; x < W; x++) { fb[y * W + x] = (uint8_t)(fb[y * W + x] * b); if (stile > 5) fb2[y * W + x] = (uint8_t)(fb2[y * W + x] * b); } }
+  int W = K3_W * Z; for (int y = 128 * Z; y < K3_H * Z; y++) { float b = 1 - a * clampf((y / (float)Z - 128) / 13, 0, 1); for (int x = 0; x < W; x++) { fb[y * W + x] = (uint8_t)(fb[y * W + x] * b); if (stile > 5) fb2[y * W + x] = (uint8_t)(fb2[y * W + x] * b); } }
   velo = a; nTG = 0; const char *ini = SO.t + SO.w[da].a, *fin = SO.t + SO.w[z].b; float l = larg(ini, fin, sz), s2 = l > 304 ? sz * 304 / l : sz, x = 160 - fminf(l, 304) / 2;
-  for (int i = da; i <= z; i++) { const char *p = SO.t + SO.w[i].a, *q = SO.t + (i < z ? SO.w[i + 1].a : SO.w[i].b); bool ora = i == k; scritta(p, x, 161, s2, ora ? 1 : i < k ? .62f : .34f, 0, q); if (ora && parla) linea(x, 166, x + larg(p, SO.t + SO.w[i].b, s2), 166, 1.4f, .8f, 4); x += larg(p, q, s2); } velo = 1;
+  for (int i = da; i <= z; i++) { const char *p = SO.t + SO.w[i].a, *q = SO.t + (i < z ? SO.w[i + 1].a : SO.w[i].b); bool ora = i == k; scritta(p, x, 161, s2, ora ? 1 : i < k ? .62f : .34f, 0, q); x += larg(p, q, s2); } velo = 1;
 }
 void k3_disegna(void) {
   memset(fb, 0, (size_t)(K3_W * K3_H * Z * Z)); if (stile > 5) memset(fb2, 0, (size_t)(K3_W * K3_H * Z * Z)); TT = (float)fmod(now / 1000, 4096); velo = 1; nTG = 0; float u = vu; char b[16];
