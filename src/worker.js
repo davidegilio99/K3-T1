@@ -3,6 +3,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { nuoveChiavi, spingi } from './avvisi.js';
 import { occorrenze, attuale, piuGiorni } from '../app/tempo.js';
 import { APP, mattino, consiglio, meteo, qui, giornoK, daLocale } from './fonti.js';
+import { altezzaVoce } from '../app/orecchio.js';
+import { colBimbo } from '../app/incontri.js';
 import { pensa, descrivi, trascrivi, aggiusta, usa } from './cervello.js';
 
 export default {
@@ -18,7 +20,9 @@ export default {
 
 const CONTROLLI = [1, 4, 12, 30]; // minuti dopo una scrittura in un'altra app
 const GIORNI = 180, MINUTO = 60000;
-const CHIAVI = ['tema', 'toni', 'stile', 'eye', 'indole', 'timbro', 'voceN', 'reg', 'extra', 'mem', 'log', 'conta', 'giorno', 'dalle', 'tMin', 'fine', 'dur', 'cuore', 'audio', 'fuso', 'timers', 'spesa', 'prom', 'idee', 'uso', 'carte', 'luogo', 'avvisi', 'fuoco', 'cMin', 'uscite', 'scontro'];
+// WAV mono a 16 bit: i campioni da -1 a 1
+const campioni = (b) => { const d = new DataView(b); if (d.getUint32(0) !== 0x52494646 || d.getUint32(24, true) !== 16000) throw Error('formato'); const n = Math.min(16000 * 12, (b.byteLength - 44) >> 1), x = new Float32Array(n); for (let i = 0; i < n; i++) x[i] = d.getInt16(44 + i * 2, true) / 32768; return x; };
+const CHIAVI = ['tema', 'toni', 'stile', 'eye', 'indole', 'timbro', 'voceN', 'sott', 'persone', 'reg', 'extra', 'mem', 'log', 'conta', 'giorno', 'dalle', 'tMin', 'fine', 'dur', 'cuore', 'audio', 'fuso', 'timers', 'spesa', 'prom', 'idee', 'uso', 'carte', 'luogo', 'avvisi', 'fuoco', 'cMin', 'uscite', 'scontro'];
 const SUONI = { timer: ['allarme', 'allarme'], prom: ['ehi', 'guarda'], chiama: ['ehi', 'ehi'], campanello: ['pericolo', 'ehi'], mac: ['fatto', 'ecco'], mattino: ['ciao', 'guarda'], consigli: ['ehi', 'guarda'] }, TITOLI = { chiama: 'Qualcuno ti chiama', campanello: 'Campanello', mac: 'Il Mac ha finito' };
 const enc = new TextEncoder();
 const si = (o = {}, h = {}) => Response.json(o, { headers: { 'cache-control': 'no-store', ...h } });
@@ -149,14 +153,14 @@ export class Casa extends DurableObject {
   async cervello(req, via) {
     const u = this.utente(), a = (req.headers.get('authorization') || '').replace(/^Bearer /, ''), droide = !!(a && u && uguali(a, u.chiave)); if (!droide && !(await this.dentro(req))) return no(401, 'Devi entrare');
     const ora = Date.now(); this.freno = (this.freno || []).filter((q) => q > ora - MINUTO); if (this.freno.length >= 20) return no(429, 'Un momento: troppe domande insieme'); this.freno.push(ora);
-    let frase, voce = via === 'ascolta', vocab = [], animo = [], storia = []; const daDati = () => this.dato('log', []).slice(-6).map((x) => ({ io: x?.io, t: x?.t }));
+    let frase, hz = 0, bimbo = false, voce = via === 'ascolta', vocab = [], animo = [], storia = []; const daDati = () => this.dato('log', []).slice(-6).map((x) => ({ io: x?.io, t: x?.t }));
     if (via === 'ascolta') {
       const b = await req.arrayBuffer(); if (b.byteLength < 1000 || b.byteLength > 3000000) return no(400, 'Registrazione non valida'); if (!this.env.AI) return no(503, 'Il cervello non è ancora acceso');
       try { vocab = await this.vocabolario(); frase = await trascrivi(this.env.AI, b, vocab); this.note ??= new Set(await this.elenco('it')); frase = aggiusta(frase, vocab, this.note); } catch (e) { console.error('Voce', e?.message); return no(503, 'Adesso non riesco a capire la voce: scrivimi'); }
-      if (!frase || new URL(req.url).searchParams.has('solo')) return si({ frase }); storia = daDati();
-    } else { const b = await corpo(req); frase = String(b.testo || '').replace(/\s+/g, ' ').trim().slice(0, 500); if (!frase) return no(400, 'Non hai scritto niente'); if (b.voce) { voce = true; vocab = await this.vocabolario(); } animo = Array.isArray(b.animo) ? b.animo : []; storia = Array.isArray(b.storia) ? b.storia.filter((x) => x && typeof x === 'object') : daDati(); }
+      if (!frase || new URL(req.url).searchParams.has('solo')) return si({ frase }); storia = daDati(); try { hz = altezzaVoce(campioni(b), 16000); } catch { /* non è un WAV a 16 kHz: si resta nel dubbio */ }
+    } else { const b = await corpo(req); frase = String(b.testo || '').replace(/\s+/g, ' ').trim().slice(0, 500); if (!frase) return no(400, 'Non hai scritto niente'); bimbo = b.bimbo === true; if (b.voce) { voce = true; vocab = await this.vocabolario(); } animo = Array.isArray(b.animo) ? b.animo : []; storia = Array.isArray(b.storia) ? b.storia.filter((x) => x && typeof x === 'object') : daDati(); }
     const num = (v, d) => Number.isFinite(+v) && v != null ? Math.max(-1, Math.min(1, +v)) : d, cambi = {};
-    const r = await pensa(this.contesto({ ai: this.env.AI, voce, vocab, animo: [num(animo[0], .3), num(animo[1], .6), num(animo[2], .3), !!animo[3]], metti: (k, v) => { this.salva(k, v); cambi[k] = v; } }), frase, storia);
+    this.incM ??= {}; const r = await pensa(this.contesto({ ai: this.env.AI, hz, incM: this.incM, bimbo: bimbo || (droide && colBimbo(this.incM)), incontri: droide, voce, vocab, animo: [num(animo[0], .3), num(animo[1], .6), num(animo[2], .3), !!animo[3]], metti: (k, v) => { this.salva(k, v); cambi[k] = v; } }), frase, storia);
     if (cambi.timers || cambi.prom) await this.sveglia();
     if (Object.keys(cambi).length) this.spargi('app', JSON.stringify({ t: 'cambiato', da: 'cervello' }));
     if (droide) { // l'app non ha visto la domanda: resta nella conversazione
@@ -173,7 +177,7 @@ export class Casa extends DurableObject {
   }
   async vocabolario() { // nomi e parole tue, per capire meglio la voce
     if (!this.voc || Date.now() - this.voc.q > 10 * MINUTO) { const P = await this.leggiApp('parvis'); this.voc = { q: Date.now(), l: (P?.cats || []).map((x) => x.name) }; }
-    return [...new Set(['sfizi', 'Parvis', 'servizio', 'iniziativa', 'promemoria', ...this.voc.l, ...this.dato('uscite', []).map((x) => x.n), ...(this.dato('scontro', {}).l || []).map((x) => x.n), ...this.dato('uso', []).filter((u) => u[0] === 'timer' && u[2]).map((u) => u[2].split('|')[0]), ...Object.keys(this.dato('spesa', { s: {} }).s || {}).slice(0, 15)].map((x) => String(x || '').trim()).filter(Boolean))];
+    return [...new Set(['sfizi', 'Parvis', 'servizio', ...(this.dato('persone', []) || []).map((x) => x?.n), 'iniziativa', 'promemoria', ...this.voc.l, ...this.dato('uscite', []).map((x) => x.n), ...(this.dato('scontro', {}).l || []).map((x) => x.n), ...this.dato('uso', []).filter((u) => u[0] === 'timer' && u[2]).map((u) => u[2].split('|')[0]), ...Object.keys(this.dato('spesa', { s: {} }).s || {}).slice(0, 15)].map((x) => String(x || '').trim()).filter(Boolean))];
   }
   async elenco(l) { this.parole ??= {}; if (!this.parole[l]) { const r = await this.env.ASSETS.fetch('https://k3/rime/' + (l === 'en' ? 'en' : 'it') + '.txt'); if (!r.ok) throw Error('rime'); this.parole[l] = (await r.text()).split('\n'); } return this.parole[l]; }
   async leggiApp(k) { try { return this.legame(k) ? await this.datiApp(k) : null; } catch (e) { console.warn('App', k, e?.message); return null; } }

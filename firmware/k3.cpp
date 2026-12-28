@@ -43,13 +43,13 @@ static int emoId(const char *s) { for (int i = 0; i < NEMO; i++) if (!strcmp(s, 
 
 // ---------------------------------------------------------------- parole sonore
 // curva: tratti separati da |, punti "millisecondi,altezza(0-100)", e davanti al tratto la lettera della voce: f fischio, n note, t trillo, v basso, u urlo, c elettrico
-struct Parola { char id[16]; char c[200]; };
+struct Parola { char id[16]; char c[200]; char n[40]; }; // n: che cosa significa, per i sottotitoli
 #include "parole.h"
 static int parId(const char *s) { for (int i = 0; i < nPar; i++) if (!strcmp(s, PAR[i].id)) return i; return -1; }
 
 // ---------------------------------------------------------------- configurazione
 enum { PURO, METALLICO, RUVIDO, FISCHIO, DROIDE };
-static struct { int timbro; float tono, vel, vol, chiac, sonno; uint32_t col; bool fifone, brontolone, affettuoso; float occhi, vita; } cfg = {DROIDE, 0, 1, .7f, 3, 5, 0xd9c65a, false, false, false, 47, 6}; // occhi: altezza dei tuoi sopra il piano, cm. vita: quanto si muove da solo, 0-10
+static struct { int timbro; float tono, vel, vol, chiac, sonno; uint32_t col; bool fifone, brontolone, affettuoso; float occhi, vita; bool sott; } cfg = {DROIDE, 0, 1, .7f, 3, 5, 0xd9c65a, false, false, false, 47, 6, true}; // occhi: altezza dei tuoi sopra il piano, cm. vita: quanto si muove da solo, 0-10
 
 // ---------------------------------------------------------------- messaggi verso il Mac
 static char coda[24][220]; static int qa = 0, qb = 0;
@@ -106,7 +106,13 @@ static float addMotivo(int note, float t) {
   return f;
 }
 static float fraseT = 0;
-static void fraseInizio() { nP = nT = 0; fraseT = 0; }
+// sottotitoli: quello che dice, parola per parola, con il momento in cui comincia ognuna
+static struct { char t[260]; struct { short a, b; float da; } w[12]; int n; double fine; } SO = {"", {}, 0, 0};
+static void sottotitolo(const char *s) {
+  if (!*s || SO.n >= 12) return; size_t l = strlen(SO.t), k = strlen(s); if (l + k + 3 > sizeof SO.t) return; bool capo = !l || SO.t[l - 1] == '?' || SO.t[l - 1] == '!'; if (l) { if (!capo) SO.t[l++] = ','; SO.t[l++] = ' '; }
+  memcpy(SO.t + l, s, k + 1); if (!capo && s[0] >= 'A' && s[0] <= 'Z' && !(s[1] >= '0' && s[1] <= '9')) SO.t[l] = (char)(s[0] + 32); SO.w[SO.n].a = (short)l; SO.w[SO.n].b = (short)(l + k); SO.w[SO.n++].da = fraseT;
+}
+static void fraseInizio() { nP = nT = 0; fraseT = 0; SO.n = 0; SO.t[0] = 0; }
 static void fraseVia() {
   vt = -30; vi = 0; parla = nT > 0; fraseLen = fraseT; vSemi = cfg.tono + EMO[emo].h + (rnd() - .5f) * 1.6f; vVel = cfg.vel * EMO[emo].v * (.95f + rnd() * .1f);
 }
@@ -115,6 +121,7 @@ static void suona(const char *ids) { if (orecchie) return; // mentre ti ascolta 
   fraseInizio(); char b[160]; snprintf(b, sizeof b, "%s", ids); char out[200] = "{\"t\":\"suono\",\"frase\":["; bool primo = true;
   for (char *w = strtok(b, " "); w; w = strtok(nullptr, " ")) {
     int i = parId(w);
+    if (i >= 0) sottotitolo(PAR[i].n); else if (*w == '^') sottotitolo("Canticchio"); else if (*w >= '0' && *w <= '9') sottotitolo(w); else if (*w == '~' && !SO.n) sottotitolo("Bip bop"); // un borbottio da solo; in mezzo alle parole non conta
     if (i >= 0) fraseT = addCurva(PAR[i].c, fraseT) + 130; else if (*w == '~') fraseT = addBorbottio(atoi(w + 1), fraseT) + 130; else if (*w == '^') fraseT = addMotivo(atoi(w + 1), fraseT) + 130; else if (*w >= '0' && *w <= '9') fraseT = addNumero(atoi(w), fraseT) + 130; else continue;
     size_t l = strlen(out); snprintf(out + l, sizeof out - l, "%s\"%s\"", primo ? "" : ",", w); primo = false;
   }
@@ -206,13 +213,13 @@ static void muovi(const char *m) {
 // ---------------------------------------------------------------- stato
 static double emoFino = 0, ultimo = 0, chiacchiera = 15000, sonnoDa = 0; static bool dorme = false, luce = false; static float umore = 0;
 static char testo[200] = ""; static double testoFino = 0; static int hh = -1, mm = 0; static float ss = 0;
-enum { V_OCCHI, V_AVVIO, V_TIMER, V_FINE, V_ORA, V_TESTO, V_PENSA, V_ASCOLTA, V_RADAR, V_LUCE, V_SCHEDA, V_SONNO };
+enum { V_OCCHI, V_AVVIO, V_TIMER, V_FINE, V_ORA, V_TESTO, V_PENSA, V_ASCOLTA, V_RADAR, V_LUCE, V_SCHEDA, V_SONNO, V_CUORE };
 static int vista = V_AVVIO; static float vu = 0; static double vDa = 0, storiaT = 0; static int stile = 12;
 static double timerA = 0, timerB = 0;
 static char tNome[24] = "", tFine[24] = "", tSuono[48] = ""; // nome del timer, nome di quello appena finito, parole da dire alla fine
 static struct { double a, b; char n[24]; } tAltri[2];      // gli altri timer in corso: si vedono come anelli interni
 // finestre di tempo delle viste, e piccoli effetti
-static double avvioFino = 0, fineFino = 0, occhiFino = 0, testoDa = 0, oraFino = 0, pensaFino = 0, radarFino = 0, luceFino = 0, schedaFino = 0, schedaDa = 0, scalaFino = 0, agganciaDa = -9999, colpoDa = -9999, oraDa = 0;
+static double avvioFino = 0, fineFino = 0, occhiFino = 0, testoDa = 0, oraFino = 0, pensaFino = 0, radarFino = 0, luceFino = 0, schedaFino = 0, schedaDa = 0, cuoreFino = 0, scalaFino = 0, agganciaDa = -9999, colpoDa = -9999, oraDa = 0;
 // scheda: informazioni chieste al cervello (sfizi, servizio, uscite, meteo...)
 static struct { char tipo[16], tit[56], val[32], sub[72], a[56], b[56], v[400]; float p; int n, tono; } SK = {"", "", "", "", "", "", "", 0, 0, 0};
 static bool guardato = false;
@@ -402,7 +409,8 @@ static float numr(const char *j, const char *k, float d) { const char *p = campo
 void k3_cmd(const char *j) {
   char t[16], s[200]; if (!str(j, "t", t, sizeof t)) return; mic.attesa = 0; if (!strcmp(t, "faccia") || !strcmp(t, "suono") || !strcmp(t, "ferma") || !strcmp(t, "dormi")) scenaFerma();
   if (!strcmp(t, "faccia")) { sveglia(); str(j, "e", s, sizeof s); faccia(emoId(s), numr(j, "ms", 6000)); if (!nM && now >= tieniFino && emo != NEUTRO) muovi(gestoDi(emo)); if (timerB && now - timerA > 1500) occhiFino = now + 2600; }
-  else if (!strcmp(t, "schermo")) { sveglia(); str(j, "testo", testo, sizeof testo); testoDa = now + (emo == NEUTRO ? 0 : 900); testoFino = *testo ? testoDa + clampf(numr(j, "ms", 5000), 500, 60000) : 0; occhiFino = 0; }
+  else if (!strcmp(t, "schermo")) { sveglia(); str(j, "testo", testo, sizeof testo); testoDa = now + (emo == NEUTRO ? 0 : 900); cuoreFino = 0; testoFino = *testo ? testoDa + clampf(numr(j, "ms", 5000), 500, 60000) : 0; occhiFino = 0; }
+  else if (!strcmp(t, "cuore")) { sveglia(); testo[0] = 0; str(j, "testo", testo, sizeof testo); testoFino = schedaFino = pensaFino = occhiFino = 0; cuoreFino = now + clampf(numr(j, "ms", 7000), 1000, 60000); } // un cuore grande con una frase sotto
   else if (!strcmp(t, "suono")) {
     const char *p = campo(j, "frase"); if (!p || *p != '[') return; size_t i = 0;
     for (p++; *p && *p != ']' && i + 1 < sizeof s; p++) if (*p == ',') s[i++] = ' '; else if (*p != '"' && *p != ' ') s[i++] = *p;
@@ -420,9 +428,9 @@ void k3_cmd(const char *j) {
   else if (!strcmp(t, "pensa")) { sveglia(); bool su = numr(j, "on", 1) > 0; pensaFino = su ? now + 40000 : 0; occhiFino = 0; if (su) faccia(PENSIEROSO, 40000); }
   else if (!strcmp(t, "radar")) { sveglia(); radarFino = now + numr(j, "ms", 6000); occhiFino = 0; }
   else if (!strcmp(t, "avvio")) { sveglia(); faccia(NEUTRO, 0); vista = V_AVVIO; vu = 1; vDa = now; avvioFino = now + 2700; suona("acceso ciao"); }
-  else if (!strcmp(t, "ferma")) { nM = 0; tieniFino = 0; parla = false; testoFino = oraFino = pensaFino = radarFino = luceFino = schedaFino = 0; }
+  else if (!strcmp(t, "ferma")) { nM = 0; tieniFino = 0; parla = false; testoFino = oraFino = pensaFino = radarFino = luceFino = schedaFino = cuoreFino = SO.fine = 0; }
   else if (!strcmp(t, "dormi")) addormenta(numr(j, "suono", 0) > 0);
-  else if (!strcmp(t, "ascolta")) { bool su = numr(j, "on", 0) > 0; orecchie = su; mic.sopra = 0; scenaFerma(); if (su) { sveglia(); parla = false; orecchieFino = now + 40000; mic.voce = true; mic.vero = false; occhiFino = 0; testoFino = schedaFino = oraFino = radarFino = luceFino = 0; faccia(CURIOSO, 0); } else { mic.voce = false; emoFino = now + 1; chiacchiera = fmax(chiacchiera, now + 8000); } mic.liv = su ? .5f : 0; }
+  else if (!strcmp(t, "ascolta")) { bool su = numr(j, "on", 0) > 0; orecchie = su; mic.sopra = 0; scenaFerma(); if (su) { sveglia(); parla = false; orecchieFino = now + 40000; mic.voce = true; mic.vero = false; occhiFino = 0; testoFino = schedaFino = oraFino = radarFino = luceFino = cuoreFino = SO.fine = 0; faccia(CURIOSO, 0); } else { mic.voce = false; emoFino = now + 1; chiacchiera = fmax(chiacchiera, now + 8000); } mic.liv = su ? .5f : 0; }
   else if (!strcmp(t, "animo")) { // tono delle parole sentite: v da -1 (cattivo) a 1 (gentile). Se è offeso, o fa pace, risponde lui
     float v = clampf(numr(j, "v", 0), -1, 1); bool era = offeso; umore = clampf(umore + v * .25f, -1, 1); affetto = clampf(affetto + v * .05f, 0, 1); ultimo = now;
     if (v > 0) torto = fmaxf(0, torto - v * (era ? .6f : .4f)); else torto -= v * .7f;
@@ -431,14 +439,14 @@ void k3_cmd(const char *j) {
   }
   else if (!strcmp(t, "ricorda")) { umore = clampf(numr(j, "umore", umore), -1, 1); energia = clampf(numr(j, "energia", energia), .05f, 1); affetto = clampf(numr(j, "affetto", affetto), .1f, 1); } // stato d'animo salvato dall'ultima volta
   else if (!strcmp(t, "stimolo")) { str(j, "n", s, sizeof s); k3_stimolo(s); }
-  else if (!strcmp(t, "parola")) { char id[16]; if (!str(j, "id", id, sizeof id) || !str(j, "c", s, sizeof s)) return; int i = parId(id); if (i < 0) { if (nPar >= 112) return; i = nPar++; strcpy(PAR[i].id, id); } strcpy(PAR[i].c, s); }
+  else if (!strcmp(t, "parola")) { char id[16]; if (!str(j, "id", id, sizeof id) || !str(j, "c", s, sizeof s)) return; int i = parId(id); if (i < 0) { if (nPar >= 112) return; i = nPar++; strcpy(PAR[i].id, id); PAR[i].n[0] = 0; } strcpy(PAR[i].c, s); str(j, "n", PAR[i].n, sizeof PAR[i].n); }
   else if (!strcmp(t, "config")) {
     if (str(j, "timbro", s, sizeof s)) cfg.timbro = !strcmp(s, "puro") ? PURO : !strcmp(s, "ruvido") ? RUVIDO : !strcmp(s, "fischio") ? FISCHIO : !strcmp(s, "metallico") ? METALLICO : DROIDE;
     if (str(j, "stile", s, sizeof s)) { static const char *S[] = {"fessure", "ottiche", "visore", "nucleo", "matrice", "prima", "nebulosa", "iride", "buconero", "campo", "onda", "sfera", "plancia"}; for (int i = 0; i < 13; i++) if (!strcmp(s, S[i])) stile = i; }
     if (str(j, "colore", s, sizeof s) && *s == '#') cfg.col = (uint32_t)strtoul(s + 1, nullptr, 16);
     if (str(j, "toni", s, sizeof s)) { tono = *s == '#' && strlen(s) >= 15 && s[8] == '#'; if (tono) { tonP = (uint32_t)strtoul(s + 1, nullptr, 16) & 0xffffff; tonA = (uint32_t)strtoul(s + 9, nullptr, 16) & 0xffffff; } } // "#profondo #acceso", oppure "" per i colori di serie
     if (str(j, "indole", s, sizeof s)) { cfg.fifone = !strcmp(s, "fifone"); cfg.brontolone = !strcmp(s, "brontolone"); cfg.affettuoso = !strcmp(s, "affettuoso"); }
-    cfg.tono = clampf(numr(j, "tono", cfg.tono), -12, 12); cfg.vel = clampf(numr(j, "vel", cfg.vel * 100), 60, 160) / 100; cfg.vol = clampf(numr(j, "vol", cfg.vol * 100), 0, 100) / 100; cfg.chiac = clampf(numr(j, "chiac", cfg.chiac), 0, 10); cfg.sonno = clampf(numr(j, "sonno", cfg.sonno), 1, 30); cfg.occhi = clampf(numr(j, "occhi", cfg.occhi), 20, 90); cfg.vita = clampf(numr(j, "vita", cfg.vita), 0, 10);
+    cfg.tono = clampf(numr(j, "tono", cfg.tono), -12, 12); cfg.vel = clampf(numr(j, "vel", cfg.vel * 100), 60, 160) / 100; cfg.vol = clampf(numr(j, "vol", cfg.vol * 100), 0, 100) / 100; cfg.chiac = clampf(numr(j, "chiac", cfg.chiac), 0, 10); cfg.sonno = clampf(numr(j, "sonno", cfg.sonno), 1, 30); cfg.occhi = clampf(numr(j, "occhi", cfg.occhi), 20, 90); cfg.vita = clampf(numr(j, "vita", cfg.vita), 0, 10); cfg.sott = numr(j, "sott", cfg.sott) > 0;
   }
 }
 
@@ -860,6 +868,14 @@ static void vTesto(float u) { // il messaggio si decifra
   int i = 0; float n = t * 34, y0 = 85 - (L - 1) * sz * .6f + sz * .35f; velo = e; for (int k = 0; k < L; k++) i = decifra(ini[k], fin[k], 18, y0 + k * sz * 1.2f, sz, 1, i, n) + 1;
   float d = 8 * (1 - e); angolari(6 + d, 8 + d, 314 - d, 162 - d, 14, 1.4f, .6f); float r = testoFino > testoDa ? clampf((float)((testoFino - now) / (testoFino - testoDa)), 0, 1) : 0; linea(28, 161, 28 + 264 * r, 161, 1.4f, .5f);
 }
+static void vCuore(float u) { // un cuore che batte, altri piccoli che salgono, e una frase
+  float e = liscio(u), t = (float)((now - vDa) / 1000), q = fmodf(t * 1.15f, 1), b = 1 + .13f * expf(-q * 9) + .08f * (q > .22f ? expf(-(q - .22f) * 9) : 0) + livOut * .06f, R = (*testo ? 78 : 104) * b * (.6f + .4f * liscio(t / .5f)), cy = *testo ? 57 : 85;
+  auto cuo = [=](float cx, float y0, float r, float v, float al, float vuoto) { forma(cx - r * .75f, y0 - r * .75f, cx + r * .75f, y0 + r * .75f, v, al, [=](float X, float Y) { float d = cuore((X - cx) / r, .55f - (Y - y0) / r) * r; return vuoto > 0 ? fabsf(d) - vuoto : d; }); };
+  for (int i = 0; i < 12; i++) { float w = fmodf(t * (.16f + .07f * caso(i * 5 + 1)) + caso(i * 3 + 2), 1), x = 18 + 284 * caso(i * 7 + 3) + 7 * sinf(TT * 1.3f + i), v = sinf(w * 3.1416f) * .5f * e * clampf(fabsf(x - 160) / 60 - .5f, 0, 1); if (v > .02f) cuo(x, (*testo ? 128 : 165) - w * 125, 9 + 9 * caso(i * 11 + 4), v, 2, 0); }
+  cuo(160, cy, R, .95f * e, 12, 0); cuo(160, cy, R * 1.22f + 16 * q, .4f * (1 - q) * e, 2, .8f);
+  if (*testo) { float sz = 25; const char *m = nullptr; if (larg(testo, nullptr, sz) > 296) { sz = 21; float tot = larg(testo, nullptr, sz), mg = 1e9f; if (tot > 296) { for (const char *p = testo; *p; p++) if (*p == ' ') { float a = larg(testo, p, sz), d = fabsf(tot - 2 * a); if (d < mg) { mg = d; m = p; } } } }
+    velo = e * liscio((t - .15f) / .4f); if (m) { float l = fmaxf(larg(testo, m, sz), larg(m + 1, nullptr, sz)); if (l > 300) sz *= 300 / l; scritta(testo, 160, 134, sz, 1, 1, m); scritta(m + 1, 160, 134 + sz * 1.15f, sz, 1, 1); } else scritta(testo, 160, 146, sz, 1, 1); }
+}
 static void vPensa(float u) { // sfera di punti che ruota
   float e = liscio(u), R = 54 * e, ca = cosf(.42f), sa = sinf(.42f); for (int i = 0; i < 90; i++) { float y = 1 - (i + .5f) / 45, r = sqrtf(1 - y * y), q = i * 2.39996f + TT * 1.1f, x = cosf(q) * r, z = sinf(q) * r, yy = y * ca - z * sa, zz = y * sa + z * ca, k = 1 + .12f * onda(TT * 2.6f + i * .7f), v = .22f + .78f * (zz + 1) / 2; disco(160 + x * R * k, 85 + yy * R * k, .9f + 1.3f * (zz + 1) / 2, v * v); }
   for (int i = 0; i < 2; i++) { float q = TT * (i ? -1.7f : 1.2f); arco(160, 85, 68 + i * 7, 1.5f, q, q + 1.6f * e, .7f, 4); arco(160, 85, 68 + i * 7, 1.5f, q + PI2 / 2, q + PI2 / 2 + (i ? .4f : 1) * e, .35f); } for (int i = 0; i < 3; i++) { float l = onda(TT * 3 + i * 7); velo = e; linea(20, 76 + i * 9.f, 20 + 40 * l, 76 + i * 9.f, 2, .5f); linea(300, 76 + i * 9.f, 300 - 40 * onda(TT * 3 + i * 7 + 40), 76 + i * 9.f, 2, .5f); }
@@ -939,7 +955,7 @@ static void vSonno(float u) { // respiro
 }
 static bool mutante(int v) { return v == V_OCCHI || v == V_PENSA || v == V_ASCOLTA || v == V_SONNO; }
 static void viste(float dt) { // sceglie la scena e gestisce il passaggio
-  int v = now < avvioFino ? V_AVVIO : dorme ? V_SONNO : now < fineFino ? V_FINE : now < occhiFino ? V_OCCHI : now >= testoDa && now < testoFino ? V_TESTO : now >= schedaDa && now < schedaFino ? V_SCHEDA : now < oraFino ? V_ORA : now < pensaFino ? V_PENSA : mic.voce ? V_ASCOLTA : now < radarFino ? V_RADAR : now < luceFino ? V_LUCE : timerB ? V_TIMER : V_OCCHI;
+  int v = now < avvioFino ? V_AVVIO : dorme ? V_SONNO : now < fineFino ? V_FINE : now < cuoreFino ? V_CUORE : now < occhiFino ? V_OCCHI : now >= testoDa && now < testoFino ? V_TESTO : now >= schedaDa && now < schedaFino ? V_SCHEDA : now < oraFino ? V_ORA : now < pensaFino ? V_PENSA : mic.voce ? V_ASCOLTA : now < radarFino ? V_RADAR : now < luceFino ? V_LUCE : timerB ? V_TIMER : V_OCCHI;
   menteAvanti(dt); campoAvanti(dt);
   if (stile > 8 && v != vista && mutante(v) && mutante(vista)) { vista = v; vDa = now; } // le grafiche a pallini si trasformano, senza passare dal nero
   if (v != vista) { vu -= dt / 190; if (vu <= 0) { vu = 0; vista = v; vDa = now; } } else vu = fminf(1, vu + dt / 480);
@@ -947,8 +963,8 @@ static void viste(float dt) { // sceglie la scena e gestisce il passaggio
   giroA = fmodf(giroA + dt / 1000 * (.25f + EMO[emo].v * EMO[emo].v * .55f + agita() * 1.4f), PI2);
 }
 static uint32_t tintaVista() {
-  if (tono) { uint32_t p, a; if (vista == V_SCHEDA && SK.tono == 2) { tonV = 0xa8261c; return 0xff8a6e; } toniDi(vista == V_OCCHI ? (dorme ? ASSONNATO : emo) : NEUTRO, p, a); tonV = p; return a; } // solo le urgenze escono dall'armonia
-  return vista == V_TIMER ? 0xe9a04b : vista == V_FINE ? 0xe9813b : vista == V_SCHEDA && SK.tono ? (SK.tono == 2 ? 0xe8604c : 0xe9a04b) : vista == V_OCCHI ? (EMO[emo].col ? EMO[emo].col : cfg.col) : cfg.col;
+  if (tono) { uint32_t p, a; if (vista == V_SCHEDA && SK.tono == 2) { tonV = 0xa8261c; return 0xff8a6e; } toniDi(vista == V_CUORE ? INNAMORATO : vista == V_OCCHI ? (dorme ? ASSONNATO : emo) : NEUTRO, p, a); tonV = p; return a; } // solo le urgenze escono dall'armonia
+  return vista == V_CUORE ? 0xff5f7e : vista == V_TIMER ? 0xe9a04b : vista == V_FINE ? 0xe9813b : vista == V_SCHEDA && SK.tono ? (SK.tono == 2 ? 0xe8604c : 0xe9a04b) : vista == V_OCCHI ? (EMO[emo].col ? EMO[emo].col : cfg.col) : cfg.col;
 }
 uint32_t k3_tinta(int riga, int v) {
   if (tono) { float a = v / 255.f, m = clampf(a * 1.9f, 0, 1), k = clampf((a - .30f) * 1.65f, 0, 1), b = clampf((a - .84f) * 5, 0, 1) * .4f, l = riga & 1 ? .94f : 1; const float A[3] = {F.r, F.g, F.bl}; int c[3]; for (int i = 0; i < 3; i++) c[i] = (int)(mix(mix(mix(5 + tR[i] * .035f, tR[i], m), A[i], k), 255, b) * l); return (uint32_t)(c[0] << 16 | c[1] << 8 | c[2]); }
@@ -959,9 +975,19 @@ uint32_t k3_colore(int riga, int v, int w) { // unisce guscio (v) e fibre (w)
   if (stile > 8) { float a = v / 255.f, m = clampf(a * 1.7f, 0, 1), k = clampf((a - .38f) * 1.7f, 0, 1), b = clampf((a - .86f) * 4, 0, 1) * .5f, l = riga & 1 ? .95f : 1; static const float F0[3] = {5, 7, 12}; int c[3]; for (int i = 0; i < 3; i++) c[i] = (int)(mix(mix(mix(tono ? 4 + cR[i] * .035f : F0[i], cR[i], m), cR[3 + i], k), 255, b) * l); return (uint32_t)(c[0] << 16 | c[1] << 8 | c[2]); }
   float a = v / 255.f, b = w / 255.f, l = riga & 1 ? .94f : 1, k = a * a * a * a, h = clampf((b - .55f) * 2.2f, 0, 1), m = b * (1.15f - .15f * b); int r = (int)(fminf(255, 6 + a * 66 + k * 165 + m * calR) * l), g = (int)(fminf(255, 8 + a * 172 + k * 74 + m * calG * (.72f + .3f * b) + h * 46) * l), z = (int)(fminf(255, 13 + a * 222 + k * 20 + m * calB * .85f + h * 48) * l); return (uint32_t)(r << 16 | g << 8 | z);
 }
+static void vSotto() { // la traduzione di quello che sta dicendo, in basso. Dove c'è già una frase scritta non serve
+  static float a = 0; static double prima = 0; if (parla) SO.fine = now + 1300; float dt = clampf((float)(now - prima), 0, 100); prima = now;
+  bool su = SO.n && now < SO.fine && vista != V_AVVIO && vista != V_TESTO && vista != V_SCHEDA && vista != V_CUORE && vista != V_ORA && !(now >= testoDa - 400 && now < testoFino); a = clampf(a + (su ? dt / 160 : -dt / 260), 0, 1); if (vista == V_CUORE || vista == V_TESTO || vista == V_SCHEDA) a = 0; if (a <= 0 || !SO.n) return;
+  int k = 0; if (parla) { while (k < SO.n - 1 && vt >= SO.w[k + 1].da - 60) k++; } else k = SO.n - 1; const float sz = 23; int da = 0, z = 0; // pagine: solo le parole che ci stanno
+  for (int i = 0; i < SO.n; i++) { if (i > da && larg(SO.t + SO.w[da].a, SO.t + SO.w[i].b, sz) > 292) { if (k < i) break; da = i; } z = i; }
+  int W = K3_W * Z; for (int y = 128 * Z; y < K3_H * Z; y++) { float b = 1 - a * .93f * clampf((y / (float)Z - 128) / 13, 0, 1); for (int x = 0; x < W; x++) { fb[y * W + x] = (uint8_t)(fb[y * W + x] * b); if (stile > 5) fb2[y * W + x] = (uint8_t)(fb2[y * W + x] * b); } }
+  velo = a; nTG = 0; const char *ini = SO.t + SO.w[da].a, *fin = SO.t + SO.w[z].b; float l = larg(ini, fin, sz), s2 = l > 304 ? sz * 304 / l : sz, x = 160 - fminf(l, 304) / 2;
+  for (int i = da; i <= z; i++) { const char *p = SO.t + SO.w[i].a, *q = SO.t + (i < z ? SO.w[i + 1].a : SO.w[i].b); bool ora = i == k; scritta(p, x, 161, s2, ora ? 1 : i < k ? .62f : .34f, 0, q); if (ora && parla) linea(x, 166, x + larg(p, SO.t + SO.w[i].b, s2), 166, 1.4f, .8f, 4); x += larg(p, q, s2); } velo = 1;
+}
 void k3_disegna(void) {
   memset(fb, 0, (size_t)(K3_W * K3_H * Z * Z)); if (stile > 5) memset(fb2, 0, (size_t)(K3_W * K3_H * Z * Z)); TT = (float)fmod(now / 1000, 4096); velo = 1; nTG = 0; float u = vu; char b[16];
-  switch (vista) { case V_OCCHI: vOcchi(u); break; case V_AVVIO: velo = u > .02f || now - vDa < 400 ? 1 : 0; vAvvio(u); break; default: velo = liscio(u); if (stile > 5 && (vista == V_PENSA || vista == V_ASCOLTA || vista == V_SONNO)) { vMente(u, vista); break; } switch (vista) { case V_TIMER: vTimer(u); break; case V_FINE: vFine(u); break; case V_ORA: vOra(u); break; case V_TESTO: vTesto(u); break; case V_PENSA: vPensa(u); break; case V_ASCOLTA: vAscolta(u); break; case V_RADAR: vRadar(u); break; case V_LUCE: vLuce(u); break; case V_SCHEDA: vScheda(u); break; case V_SONNO: vSonno(u); break; } }
+  switch (vista) { case V_OCCHI: vOcchi(u); break; case V_AVVIO: velo = u > .02f || now - vDa < 400 ? 1 : 0; vAvvio(u); break; default: velo = liscio(u); if (stile > 5 && (vista == V_PENSA || vista == V_ASCOLTA || vista == V_SONNO)) { vMente(u, vista); break; } switch (vista) { case V_TIMER: vTimer(u); break; case V_FINE: vFine(u); break; case V_ORA: vOra(u); break; case V_TESTO: vTesto(u); break; case V_PENSA: vPensa(u); break; case V_ASCOLTA: vAscolta(u); break; case V_RADAR: vRadar(u); break; case V_LUCE: vLuce(u); break; case V_SCHEDA: vScheda(u); break; case V_SONNO: vSonno(u); break; case V_CUORE: vCuore(u); break; } }
+  if (cfg.sott) vSotto();
   velo = 1; nTG = 0; if (vista != V_AVVIO && u < 1) { float w = sinf(u * 3.1416f); linea(160 - 150 * w, 85, 160 + 150 * w, 85, 1.4f, .7f * w, 6); } // lampo di passaggio
   if (vista == V_OCCHI) { velo = u;
     if (timerB) { float p = clampf((float)((now - timerA) / (timerB - timerA)), 0, 1); arco(300, 20, 11, 1, 0, 7, .3f); arco(300, 20, 11, 3, -PI2 / 4, -PI2 / 4 + PI2 * p, .9f); } else if (hh >= 0) { snprintf(b, sizeof b, "%d:%02d", hh, mm); scritta(b, 8, 21, 16, .42f); }

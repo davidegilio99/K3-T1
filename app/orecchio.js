@@ -50,3 +50,11 @@ export const valoriOrecchio = (app, S) => ({
   vocePenna: VOCI[S.penna][0] + ': ' + VOCI[S.penna][1] + '.', cambiaTutti: S.strokes.some((s) => (s.v || 'f') !== S.penna), cambiaTuttiN: S.strokes.length === 1 ? 'Rifallo con questa voce' : 'Rifai tutto con questa voce', cambiaTuttiGo: () => { const l = S.strokes.map((s) => conVoce([...s], S.penna)); app.setState({ strokes: l }, () => app.suono([l])); },
   fisN: S.fisSu === 'su' ? 'Ti ascolto… Fermo' : S.fisSu ? 'Un attimo…' : 'Fischialo tu', fisSu: !!S.fisSu, fisBg: S.fisSu ? 'var(--acc)' : 'var(--carta)', fisC: S.fisSu ? 'var(--su)' : 'var(--t2)', fisGo: () => app.fischia(), inventaGo: () => { const l = inventa(); app.setState({ strokes: l, avviso: '' }, () => app.suono([l])); },
 });
+// quanto è alta la voce che parla, in hertz (0 se non si capisce): serve solo a distinguere un bambino da un adulto. Va bene anche sul server
+export function altezzaVoce(x, fs) {
+  const W = Math.round(fs * .032), max = Math.floor(fs / 78), min = Math.floor(fs / 520), n = Math.floor((x.length - W - max) / W); if (n < 5) return 0; const E = []; let picco = 0;
+  for (let i = 0; i < n; i++) { let e = 0; for (let j = 0; j < W; j += 2) e += x[i * W + j] ** 2; E.push(e); picco = Math.max(picco, e); } if (!(picco > 0)) return 0;
+  const forti = E.map((e, i) => i).filter((i) => E[i] > picco * .06), passo = Math.max(1, Math.floor(forti.length / 70)), H = [], d = new Float32Array(max + 2);
+  for (let q = 0; q < forti.length; q += passo) { const a = forti[q] * W; let somma = 0, t = 0; for (let l = 1; l <= max; l++) { let s = 0; for (let i = 0; i < W; i += 2) { const e = x[a + i] - x[a + i + l]; s += e * e; } somma += s; d[l] = somma ? s * l / somma : 1; } for (let l = min; l < max; l++) if (d[l] < .18 && d[l] <= d[l + 1]) { t = l; break; } if (t > min) H.push(fs / t); }
+  return H.length < 8 ? 0 : Math.round(mediana(H));
+}

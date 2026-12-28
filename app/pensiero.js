@@ -1,6 +1,8 @@
 // Il cervello, lato app: quando una frase non è un comando semplice la manda al server (src/cervello.js),
 // ascolta la voce, collega le altre app e tiene le uscite musicali.
 import { capisci, diretto } from './capisce.js';
+import { altezzaVoce } from './orecchio.js';
+import { incontro, comandi, colBimbo } from './incontri.js';
 
 export const iniziale = { attesa: '', scelte: [], ascolto: '', appL: [], appK: '', appE: '', appP: '', appV: false, appErr: '', uscite: [], uscT: '', uscD: '', cueN: '', vedi: false };
 const NOTE = /carezz|coccol|come stai|dormi|che or[ae]|ciao|\behi\b|buon ?giorno|buona ?(?:sera|notte)|\bball|voglio bene|ti amo|\bbrav|grazie|scusa|perdon|annui|destra|sinistra|stupid|brutt|cattiv|scem|odio|zitto|inutile/i;
@@ -27,18 +29,24 @@ export function leggiCue(o) {
 // da qualunque registrazione del telefono a un WAV mono a 16 kHz, quello che il modello capisce sempre
 async function wav(ac, blob) {
   const a = await ac.decodeAudioData(await blob.arrayBuffer()), n = Math.ceil(a.duration * 16000), off = new OfflineAudioContext(1, n, 16000), s = off.createBufferSource(); s.buffer = a; s.connect(off.destination); s.start();
-  const c = (await off.startRendering()).getChannelData(0), b = new DataView(new ArrayBuffer(44 + n * 2)), w = (p, t) => { for (let i = 0; i < t.length; i++) b.setUint8(p + i, t.charCodeAt(i)); };
+  const c = (await off.startRendering()).getChannelData(0), hz = altezzaVoce(c, 16000), b = new DataView(new ArrayBuffer(44 + n * 2)), w = (p, t) => { for (let i = 0; i < t.length; i++) b.setUint8(p + i, t.charCodeAt(i)); };
   w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 16000, true); b.setUint32(28, 32000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true);
   let max = 0; for (const x of c) max = Math.max(max, Math.abs(x)); const g = max > .001 ? Math.min(15, .9 / max) : 1; // se parli piano o da lontano si alza il volume
-  for (let i = 0; i < n; i++) b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, c[i] * g)) * 32767, true); return b.buffer;
+  for (let i = 0; i < n; i++) b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, c[i] * g)) * 32767, true); return [b.buffer, hz];
 }
 
 export const pensiero = {
+  // qualcuno si presenta: risponde subito, anche senza rete, e mai due volte uguale
+  incM: {}, hz: 0,
+  incontra(s) {
+    const r = incontro(s, { persone: this.state.persone, hz: this.hz, mem: this.incM }); if (!r) return false; this.tocco(); this.piu('saluti'); this.dillo = 'Gli hai detto “' + s + '”. Ha risposto: '; for (const o of comandi(r)) this.fw(o);
+    this.setState((x) => ({ emo: r.emo, ult: r.frase, dorme: false, testo: '', scambio: { io: 'Tu: ' + s, testo: r.testo }, log: [...x.log, { io: s, p: r.frase, t: r.testo, e: r.emo }].slice(-60) }), () => { if (this.eLog) this.eLog.scrollTop = 1e5; }); return true;
+  },
   async pensa(s) {
     if (this.state.attesa) return this.setState({ avviso: 'Sto ancora pensando alla frase di prima.' }); this.setState({ avviso: '', scelte: [] }); const voce = !!this.daVoce; this.tocco(); this.piu('parole'); this.setState({ attesa: s, testo: '', dorme: false }, () => { if (this.eLog) this.eLog.scrollTop = 1e5; }); this.fw({ t: 'pensa', on: true });
     const gio = capisci(s)?.m === 'giorno'; if (gio) { this.segnaUso('momento'); this.segnaUso('m:giorno'); this.nota('Buongiorno'); }
     let r; try { clearTimeout(this.tP); await this.spedisci(); const st = (k) => this.K ? this.K.k3_stato(k) : .3; // prima arriva al server quello che hai appena cambiato
-      r = await Promise.race([new Promise((_, no) => setTimeout(() => no(Object.assign(Error('Ci sto mettendo troppo: riprova tra poco.'), { stato: 1 })), 55000)), this.chiedi('cervello', 'POST', { testo: s, voce, animo: [st(0), st(1), st(2), !!st(3)], storia: this.state.log.slice(-6).map((x) => ({ io: x.io, t: x.t })) })]); if (!r || !Array.isArray(r.fw)) throw Error('Non ho ricevuto la risposta: riprova.');
+      r = await Promise.race([new Promise((_, no) => setTimeout(() => no(Object.assign(Error('Ci sto mettendo troppo: riprova tra poco.'), { stato: 1 })), 55000)), this.chiedi('cervello', 'POST', { testo: s, voce, bimbo: colBimbo(this.incM), animo: [st(0), st(1), st(2), !!st(3)], storia: this.state.log.slice(-6).map((x) => ({ io: x.io, t: x.t })) })]); if (!r || !Array.isArray(r.fw)) throw Error('Non ho ricevuto la risposta: riprova.');
     } catch (e) { if (e.stato === 401) { this.setState({ attesa: '' }); return this.fuori(); } const l = e.stato === 0 && this.esegui(s, s); if (l) { this.fw({ t: 'pensa', on: false }); return this.setState((x) => ({ attesa: '', log: [...x.log, { io: s, p: l[1], t: l[2], e: l[0] }].slice(-60) })); } r = { testo: e.message, emo: 'confuso', frase: ['boh'], fw: [{ t: 'pensa', on: false }, { t: 'faccia', e: 'confuso', ms: 5000 }, { t: 'suono', frase: ['boh'] }] }; }
     try { if (r.dati && Object.keys(r.dati).length) this.prendi(r.dati); this.dillo = 'Gli hai detto “' + s + '”. Ha risposto: '; for (const o of r.fw) this.fw(o); } catch (e) { console.error(e); } // qualunque cosa succeda, la risposta scritta arriva
     this.setState((x) => ({ attesa: '', scelte: r.scelte || [], emo: r.emo, ult: r.frase, scambio: { io: 'Tu: ' + s, testo: r.testo }, log: [...x.log, { io: r.capito || s, p: r.frase, t: r.testo, e: r.emo }].slice(-60) }), () => { for (const t of [0, 350]) setTimeout(() => { if (this.eLog) this.eLog.scrollTop = 1e5; }, t); });
@@ -56,7 +64,7 @@ export const pensiero = {
     R.onstop = async () => {
       clearInterval(giro); this.reg2 = null; nodo?.disconnect(); for (const t of st.getTracks()) t.stop(); this.fw({ t: 'ascolta', on: false }); this.audio(); if (!buona) { mio?.close(); return this.setState({ ascolto: '' }); } if (an && sentito <= 3) { mio?.close(); return this.setState({ ascolto: '', avviso: 'Non ho sentito niente: riprova più vicino.' }); }
       this.setState({ ascolto: 'capisce' }); this.fw({ t: 'pensa', on: true });
-      try { const b = await wav(ac, new Blob(pezzi, { type: R.mimeType || 'audio/mp4' })), r = await fetch('/api/ascolta?solo', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: b }), o = await r.json().catch(() => ({})); if (!r.ok) throw Error(o.errore || 'Non riesco a capire la voce'); this.fw({ t: 'pensa', on: false }); this.setState({ ascolto: '', ...(!o.frase && { avviso: 'Non ho capito: riprova.' }) }); if (o.frase) { this.daVoce = true; this.parla(o.frase); this.daVoce = false; } }
+      try { const [b, hz] = await wav(ac, new Blob(pezzi, { type: R.mimeType || 'audio/mp4' })), r = await fetch('/api/ascolta?solo', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: b }), o = await r.json().catch(() => ({})); if (!r.ok) throw Error(o.errore || 'Non riesco a capire la voce'); this.fw({ t: 'pensa', on: false }); this.setState({ ascolto: '', ...(!o.frase && { avviso: 'Non ho capito: riprova.' }) }); if (o.frase) { this.daVoce = true; this.hz = hz; this.parla(o.frase); this.daVoce = false; this.hz = 0; } }
       catch (e) { this.fw({ t: 'pensa', on: false }); this.setState({ ascolto: '', avviso: e instanceof TypeError ? 'Sei senza rete: riprova tra poco.' : e.message }); } mio?.close();
     }; R.start(250); this.setState({ ascolto: 'sente' });
   },
