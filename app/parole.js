@@ -1,7 +1,7 @@
 // Il vocabolario di K3. È l'unica copia: la usano l'app, il cervello online e il firmware (strumenti/parole.mjs scrive firmware/parole.h).
 // id: [che cosa significa, disegno, frase che gliela fa dire].
 // Disegno: tratti separati da |, punti "millisecondi,altezza" con altezza da 0 a 100. La lettera davanti al tratto dice con che voce lo fa:
-// f fischio, n note a scatti, t trillo, v basso da sintetizzatore, u urlo, c elettrico. Senza lettera è un fischio.
+// f fischio, n note a scatti, t trillo, v morbido, più scuro, u urlo, c elettrico. Senza lettera è un fischio.
 export const PAR = {
   ciao: ['Ciao', 'f0,48 70,84 150,60|n180,70 420,88|f450,74 560,96'], si: ['Sì', 'f0,62 60,84|f95,84 190,92'], no: ['No', 'v0,56 130,40|v170,44 380,24'],
   boh: ['Non ho capito', 'f0,44 110,74 200,50|n240,52 420,66|f460,56 640,92'], domanda: ['Domanda', 'f0,52 120,56|f150,58 330,94'], capito: ['Ho capito', 'f0,56 70,56|f100,74 220,80'],
@@ -19,4 +19,4 @@ export const PAR = {
   acceso: ['Acceso', 'c0,30 120,30|f150,34 380,86|n420,72 640,88|f670,90 780,90'], spento: ['Spento', 'f0,86 90,80|n120,72 320,50|f350,56 760,12'], ora: ['Ore', 'c0,70 60,70|f100,60 180,60'], minuti: ['Minuti', 'f0,64 40,64|f70,64 110,64'], gradi: ['Gradi', 'f0,52 90,72 180,52'],
 };
 // le voci tra cui scegliere quando gli insegni un suono
-export const VOCI = { f: ['Fischio', 'liscio e pulito'], n: ['Note', 'salta da una nota all’altra'], t: ['Trillo', 'vibra veloce'], v: ['Basso', 'profondo e morbido, da sintetizzatore'], u: ['Urlo', 'ruvido e forte'], c: ['Elettrico', 'un bip metallico'] };
+export const VOCI = { f: ['Fischio', 'liscio e pulito'], n: ['Note', 'salta da una nota all’altra'], t: ['Trillo', 'vibra veloce'], v: ['Morbido', 'scuro e caldo, si lega agli altri'], u: ['Urlo', 'ruvido e forte'], c: ['Elettrico', 'un bip metallico'] };

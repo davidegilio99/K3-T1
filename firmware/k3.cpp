@@ -42,7 +42,7 @@ static const Emo EMO[NEMO] = {
 static int emoId(const char *s) { for (int i = 0; i < NEMO; i++) if (!strcmp(s, EMO[i].id)) return i; return -1; }
 
 // ---------------------------------------------------------------- parole sonore
-// curva: tratti separati da |, punti "millisecondi,altezza(0-100)", e davanti al tratto la lettera della voce: f fischio, n note, t trillo, v basso, u urlo, c elettrico
+// curva: tratti separati da |, punti "millisecondi,altezza(0-100)", e davanti al tratto la lettera della voce: f fischio, n note, t trillo, v morbido, u urlo, c elettrico
 struct Parola { char id[16]; char c[200]; char n[40]; }; // n: che cosa significa, per i sottotitoli
 #include "parole.h"
 static int parId(const char *s) { for (int i = 0; i < nPar; i++) if (!strcmp(s, PAR[i].id)) return i; return -1; }
@@ -132,7 +132,7 @@ static float seno(float f) { f -= floorf(f); return sinf(f * 6.2831853f); }
 static unsigned mesc(unsigned x) { x ^= x >> 13; x *= 0x5bd1e995u; x ^= x >> 15; return x; }
 // Una voce per tratto. Tutto è calcolato qui: nessuna registrazione.
 void k3_audio(int16_t *out, int n, int freq) {
-  static float ph = 0, pm = 0, lp = 0, inc = 0, env = 0, p2 = 0, p3 = 0, tv = 0, cont = 0, corr = 0, rum = 0, eco[2400]; static int ult = -1, passo = -1, ie = 0; static float salto = 1;
+  static float ph = 0, pm = 0, lp = 0, inc = 0, env = 0, p2 = 0, p3 = 0, tv = 0, cont = 0, corr = 0, rum = 0, eco[2400]; static int ult = -1, passo = -1, ie = 0; static char prec = 'f'; static bool legato = false; /* il tratto parte dall'altezza del precedente e scivola */ static float salto = 1;
   float dt = 1000.f / freq, picco = 0; const bool dro = cfg.timbro == DROIDE; const float baseHz = dro ? 300 : 220, tetto = freq * .42f; const int r1 = (int)fminf(2399, freq * .031f), r2 = (int)fminf(2399, freq * .047f);
   for (int i = 0; i < n; i++) {
     float s = 0;
@@ -143,9 +143,9 @@ void k3_audio(int16_t *out, int n, int freq) {
       else {
         const Tratto &T = TR[vi]; const Punto *p = PT + T.a; int m = T.n; float t = (float)vt;
         if (t >= p[0].t) {
-          bool capo = ult != vi; if (capo) { ult = vi; ph = pm = p2 = p3 = 0; env = 0; tv = 0; passo = -1; cont = 1; salto = 1; }
-          if (!(i & 15) || capo) { int j = 0; while (j < m - 2 && t > p[j + 1].t) j++; float q = p[0].p; if (m > 1) q = mix(p[j].p, p[j + 1].p, clampf((t - p[j].t) / fmaxf(p[j + 1].t - p[j].t, 1), 0, 1)); inc = baseHz * exp2f(q / 25 + vSemi / 12); if (capo) corr = inc; }
-          corr += (inc - corr) * clampf(dt / 12, 0, 1); tv += dt; // l'altezza scivola: le curve restano tonde
+          bool capo = ult != vi; if (capo) { legato = ult == vi - 1 && vi && t - PT[TR[vi - 1].a + TR[vi - 1].n - 1].t < 75; ult = vi; ph = pm = p2 = p3 = 0; env = 0; tv = 0; passo = -1; cont = 1; salto = 1; }
+          if (!(i & 15) || capo) { int j = 0; while (j < m - 2 && t > p[j + 1].t) j++; float q = p[0].p; if (m > 1) q = mix(p[j].p, p[j + 1].p, clampf((t - p[j].t) / fmaxf(p[j + 1].t - p[j].t, 1), 0, 1)); inc = baseHz * exp2f(q / 25 + vSemi / 12); if (capo && !(corr > 0 && legato && (T.v == 'v' || prec == 'v'))) corr = inc; if (capo) prec = T.v; }
+          corr += (inc - corr) * clampf(dt / (legato && T.v == 'v' && tv < 90 ? 26 : 12), 0, 1); tv += dt; // l'altezza scivola: le curve restano tonde
           float hz = corr, fine = p[m - 1].t, g = clampf(t > fine ? 1 - (t - fine) / 26 : 1, 0, 1);
           switch (T.v) {
             case 'n': { // gradini di 42 ms con salti sempre uguali per la stessa parola, e sotto una seconda voce che ondeggia
@@ -153,11 +153,10 @@ void k3_audio(int16_t *out, int n, int freq) {
               float u = tv - k * 42, a = clampf(u / 3, 0, 1) * clampf((40 - u) / 4, 0, 1); hz = fminf(cont * salto, tetto); ph += hz / freq; ph -= floorf(ph);
               p2 += corr * .46f * (1 + .16f * seno(tv * .011f)) / freq; p2 -= floorf(p2); s = seno(ph) * .3f * a + seno(p2) * .12f; break; }
             case 't': { float w = seno(tv * .0145f); hz = fminf(corr * exp2f(w * .3f), tetto); ph += hz / freq; ph -= floorf(ph); s = (seno(ph) + .12f * seno(2 * ph)) * .37f * (.72f + .28f * w); break; }
-            case 'v': { // basso: un piccolo sintetizzatore. Due onde morbide quasi uguali, tra 150 e 400 Hz circa, che scivolano su note intonate
-              float st = 12 * log2f(230 * powf(inc / 900, .6f) / 110); int ot = (int)floorf(st / 12), g2 = 0; float r = st - ot * 12, m0 = 99; static const int8_t SC[] = {0, 3, 5, 7, 10, 12}; for (int8_t x : SC) if (fabsf(r - x) < m0) { m0 = fabsf(r - x); g2 = x; }
-              float nota = 110 * exp2f((ot * 12 + g2) / 12.f); if (passo < 0) { passo = 0; cont = nota; } cont += (nota - cont) * clampf(dt / 24, 0, 1); hz = cont * (1 + .006f * seno(tv * .0052f));
-              ph += hz / freq; ph -= floorf(ph); p2 += hz * 1.004f / freq; p2 -= floorf(p2); float ap = .35f + .65f * expf(-tv / 160); // il suono si apre all'inizio e poi si addolcisce
-              s = seno(ph) * .36f + seno(p2) * .13f + seno(2 * ph) * .2f * (.5f + .5f * ap) + seno(3 * p2) * .07f * ap; s *= clampf(tv / 16, 0, 1); break; }
+            case 'v': { // morbido: è lo stesso fischio degli altri, sulla stessa linea, che si scurisce e lascia uscire l'ottava sotto. Nasce fischio e torna fischio, così si lega a quello che viene prima e dopo
+              float lun2 = fine - p[0].t, ap = fminf(55, lun2 * .35f), m2 = clampf((t - p[0].t) / ap, 0, 1) * clampf((fine + 18 - t) / ap, 0, 1); m2 = m2 * m2 * (3 - 2 * m2);
+              hz = corr * (1 + (.004f + .011f * clampf(tv / 260, 0, 1)) * seno(tv * .0058f)); p2 += hz * .5f / freq; p2 -= floorf(p2); ph = 2 * p2; // le due onde nascono dalla stessa fase: restano sempre fuse
+              s = seno(ph) * (.34f - .13f * m2) + seno(p2) * .27f * m2 + seno(3 * p2) * .035f * m2 + .035f * seno(2 * ph) * (1 - m2); break; }
             case 'u': { // urlo: l'altezza trema una novantina di volte al secondo, con un po' di fiato
               rum += (rnd() * 2 - 1 - rum) * clampf(dt * 2.2f, 0, 1); p2 += (84 + 14 * seno(tv * .003f)) / freq; p2 -= floorf(p2); hz = fminf(corr * exp2f(.55f * seno(p2) + .95f * rum), tetto); ph += hz / freq; ph -= floorf(ph); p3 += fminf(hz * 1.51f, tetto) / freq; p3 -= floorf(p3);
               float a = .62f + .38f * seno(p2 + .25f); s = (seno(ph) * .36f + seno(p3) * .17f + .12f * rum * seno(ph)) * a; break; }
