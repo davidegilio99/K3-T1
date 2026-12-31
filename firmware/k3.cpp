@@ -683,7 +683,7 @@ static void sIride() {
   versaGas(); if (!dorme && ap2 > .5f) { float gx4 = mX + (px - pu * .62f) * R, gy4 = mY + (py - pu * .62f) * R; stella(gx4, gy4, clampf(R * .022f, .9f, 2.6f), .85f * lu, clampf(R * .1f, 4, 12)); }
 }
 // ---- buco nero: la luce del disco piegata dalla gravità, calcolata una volta sola
-enum { BW = 141, BH = 161 }; static float BX[2][BW * BH], BZ[2][BW * BH]; static uint8_t BV[2][BW * BH], BN[BW * BH]; static bool buPronto = false; static const float BU = 11.4f, BI = .15f; // mezza figura: l'altra è allo specchio
+enum { BW = 141, BH = 161 }; static LENTA float BX[2][BW * BH], BZ[2][BW * BH]; static LENTA uint8_t BV[2][BW * BH], BN[BW * BH]; static bool buPronto = false; static const float BU = 11.4f, BI = .15f; // mezza figura: l'altra è allo specchio
 static void bucoNasce() {
   float cs = cosf(BI), sn = sinf(BI);
   for (int j = 0; j < BH; j++) for (int i = 0; i < BW; i++) { float X = i * BU / (BW - 1) + 1e-3f, Y = (j - (BH - 1) / 2.f) * (6.9f / ((BH - 1) / 2.f)), p[3] = {X, -sn * 24 + Y * cs, -cs * 24 - Y * sn}, v[3] = {0, sn, cs}; int n = 0, id = j * BW + i; float c0 = p[1] * v[2] - p[2] * v[1], c1 = p[2] * v[0] - p[0] * v[2], c2 = p[0] * v[1] - p[1] * v[0], L2 = c0 * c0 + c1 * c1 + c2 * c2; BN[id] = 0; BV[0][id] = BV[1][id] = 0;
