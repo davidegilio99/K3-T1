@@ -431,6 +431,7 @@ void k3_cmd(const char *j) {
     for (p++; *p && *p != ']' && i + 1 < sizeof s; p++) if (*p == ',') s[i++] = ' '; else if (*p != '"' && *p != ' ') s[i++] = *p;
     s[i] = 0; if (str(j, "emozione", t, sizeof t) && emoId(t) >= 0) faccia(emoId(t), 6000); suona(s);
   }
+  else if (!strcmp(t, "chiamato")) { sveglia(); scenaFerma(); if (viso.c) { nM = 0; tieniFino = 0; mossa(viso.g, viso.a, 4000); } else muovi("cerca"); faccia(CURIOSO, 3500); } // l'hanno chiamato: si gira verso chi c'è, o lo cerca
   else if (!strcmp(t, "testa")) { sveglia(); if (str(j, "mossa", s, sizeof s)) muovi(s); else { nM = 0; tieniFino = 0; mossa(clampf(numr(j, "gira", 0), -90, 90), clampf(numr(j, "inclina", 0), BASSO, ALTO), numr(j, "ms", 5000)); scalaFino = now + 2400; } }
   else if (!strcmp(t, "luce")) { sveglia(); luce = numr(j, "on", 0) > 0; luceFino = now + 2300; occhiFino = 0; }
   else if (!strcmp(t, "timer")) { float sec = clampf(numr(j, "sec", 0), 0, 86400); timerA = now - fmaxf(0, numr(j, "tot", sec) - sec) * 1000.; timerB = sec > 0 ? now + sec * 1000. : 0; sveglia(); occhiFino = 0;

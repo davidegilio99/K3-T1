@@ -7,7 +7,7 @@ import { guarda, guardaIniziale, valoriGuarda } from './guarda.js';
 import { SFONDI, DETTAGLI, TEMA, tavolozza, colora, ARMONIE, toniDi } from './colori.js';
 import { PAR } from './parole.js';
 import { orecchio, valoriOrecchio, conVoce } from './orecchio.js';
-import { NOMI, pulisciNome } from './nomi.js';
+import { NOMI, pulisciNome, senzaNome } from './nomi.js';
 import { svago, svagoIniziale, valoriSvago } from './svago.js';
 
 const EMO = { neutro: { n: 'Neutro', f: 'È tranquillo.' }, felice: { n: 'Felice', f: 'È felice.' }, curioso: { n: 'Curioso', f: 'È curioso.' }, triste: { n: 'Triste', f: 'È triste.' }, arrabbiato: { n: 'Arrabbiato', f: 'È arrabbiato.' }, sorpreso: { n: 'Sorpreso', f: 'È sorpreso.' }, assonnato: { n: 'Assonnato', f: 'Ha sonno.' }, pensieroso: { n: 'Pensieroso', f: 'Sta pensando.' }, confuso: { n: 'Confuso', f: 'È confuso.' }, innamorato: { n: 'Innamorato', f: 'Ti vuole bene.' }, furbo: { n: 'Furbo', f: 'Fa il furbo.' }, entusiasta: { n: 'Entusiasta', f: 'È entusiasta.' }, spaventato: { n: 'Spaventato', f: 'Ha paura.' }, stordito: { n: 'Stordito', f: 'Gli gira la testa.' }, annoiato: { n: 'Annoiato', f: 'Si annoia.' }, commosso: { n: 'Commosso', f: 'È commosso.' }, offeso: { n: 'Offeso', f: 'È offeso.' }, divertito: { n: 'Divertito', f: 'Si diverte.' } };
@@ -173,7 +173,7 @@ class App extends Component {
     return { drSi: k3, drNo: !k3, drTxt: S.agg === 'va' ? 'Si sta aggiornando: non staccarlo.' : S.agg === 'riavvio' ? 'Aggiornato, si sta riavviando.' : S.agg === 'no' ? 'L’aggiornamento non è riuscito: K3 è rimasto com’era.' : serve ? 'C’è una versione nuova.' : k3 ? 'È aggiornato.' : '', drV: v ? 'Versione ' + v : '', drAgg: serve && S.agg !== 'va' && S.agg !== 'riavvio', drGo: () => { if (this.ws?.readyState !== 1) return; this.ws.send('{"t":"aggiorna"}'); this.setState({ agg: 'va' }); },
       drA: [{ n: 'Ascolta sempre', x: on ? 'Acceso' : 'Spento', on, bg: on ? 'var(--acc)' : 'var(--carta)', c: on ? SU : 'var(--t2)', ring: on ? ANELLO : FILO, go: () => { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ t: 'orecchie', on: on ? 0 : 1 })); } }], drAsc: () => { if (this.ws?.readyState === 1) this.ws.send('{"t":"ascoltami"}'); }, drUrl: location.host + '/installa',
       tempi: S.chi.tempi ? 'Ultima frase a voce: capita in ' + (S.chi.tempi.voce / 1000).toFixed(1).replace('.', ',') + ' secondi, risposta pronta dopo altri ' + (S.chi.tempi.pensa / 1000).toFixed(1).replace('.', ',') + '.' : '',
-      nomiL: S.nomi.map((n) => ({ n: 'Ehi ' + n, solo: n === 'K3', via: () => this.setState((s) => ({ nomi: s.nomi.filter((x) => x !== n) })) })), nomeN: S.nomeN, setNomeN: (e) => this.setState({ nomeN: e.target.value }), nomeAgg: (e) => { e.preventDefault(); const n = pulisciNome(S.nomeN).replace(/^\p{L}/u, (c) => c.toUpperCase()); if (n.length < 2) return this.setState({ avviso: 'Scrivi un nome di almeno due lettere.' }); this.setState((s) => ({ avviso: '', nomeN: '', nomi: [...s.nomi.filter((x) => x.toLowerCase() !== n.toLowerCase()), n].slice(-8) })); this.fw({ t: 'suono', frase: ['si', 'felice'] }); } };
+      nomiL: S.nomi.map((n) => ({ n, solo: n === 'K3', via: () => this.setState((s) => ({ nomi: s.nomi.filter((x) => x !== n) })) })), nomeN: S.nomeN, setNomeN: (e) => this.setState({ nomeN: e.target.value }), nomeAgg: (e) => { e.preventDefault(); const n = pulisciNome(S.nomeN).replace(/^\p{L}/u, (c) => c.toUpperCase()); if (n.length < 2) return this.setState({ avviso: 'Scrivi un nome di almeno due lettere.' }); this.setState((s) => ({ avviso: '', nomeN: '', nomi: [...s.nomi.filter((x) => x.toLowerCase() !== n.toLowerCase()), n].slice(-8) })); this.fw({ t: 'suono', frase: ['si', 'felice'] }); } };
   }
   daK3(m) {
     const mio = Date.now() - this.chiesto < 7000;
@@ -201,7 +201,9 @@ class App extends Component {
     const n = q.replace(/’/g, "'").replace(/[^\p{L}\d' ]+/gu, ' ').trim(); for (const [id, w] of [...Object.entries(this.state.extra), ...Object.entries(PAR).filter(([k]) => !this.state.extra[k])]) { if (!w[2]) continue; const tua = !!this.state.extra[id] && w[2] !== PAR[id]?.[2]; if (w[2].toLowerCase().replace(/’/g, "'").split(',').some((f) => (f = f.trim()) && (tua ? q.replace(/’/g, "'").includes(f) : n === f))) return [id, w]; } return null;
   }
   parla(s, come) {
-    s = s.trim(); if (!s) return; const q = (come ?? s).toLowerCase(); let r;
+    s = s.trim(); if (!s) return; const nome = come || this.state.scelte.length ? null : senzaNome(s, this.state.nomi); if (nome != null) this.fw({ t: 'chiamato' }); // si gira appena lo chiami
+    if (nome === '') { this.tocco(); this.piu('saluti'); this.fw({ t: 'suono', frase: ['si', 'domanda'] }); return this.setState((x) => ({ testo: '', dorme: false, emo: 'curioso', ult: ['si', 'domanda'], scambio: { io: 'Tu: ' + s, testo: 'Dimmi.' }, log: [...x.log, { io: s, p: ['si', 'domanda'], t: 'Dimmi.', e: 'curioso' }].slice(-60) }), () => { if (this.eLog) this.eLog.scrollTop = 1e5; }); }
+    if (nome) s = nome; const q = (come ?? s).toLowerCase(); let r;
     if (!come) for (const x of this.state.mem) { const g = regolaDi(x); if (g && q.includes(g.se)) return this.parla(s, g.fa); }
     if (!come && this.incontra(s)) return;
     if (!come && (this.state.scelte.length || daPensare(s, 0))) return this.pensa(s); const fatto = this.esegui(s, come ?? s); if (fatto) { this.piu('parole'); this.setState((x) => ({ log: [...x.log, { io: s, p: fatto[1], t: fatto[2], e: fatto[0] }].slice(-60), testo: '' }), () => { if (this.eLog) this.eLog.scrollTop = 1e5; }); return; }
