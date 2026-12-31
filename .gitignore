@@ -3,3 +3,8 @@ node_modules/
 .dev.vars
 .DS_Store
 firmware/testa/segreti.h
+firmware/scheda/build/
+firmware/scheda/managed_components/
+firmware/scheda/sdkconfig
+firmware/scheda/dependencies.lock
+firmware/scheda/version.txt

@@ -460,8 +460,14 @@ enum { ZMAX = 3 }; static int Z = 2;
 #else
 enum { ZMAX = 1 }; static const int Z = 1;
 #endif
+#ifdef ESP_PLATFORM // sulla scheda le trame grandi stanno nella memoria esterna; fb resta in quella veloce
+#include "esp_attr.h"
+#define LENTA EXT_RAM_BSS_ATTR
+#else
+#define LENTA
+#endif
 static uint8_t fb[K3_W * K3_H * ZMAX * ZMAX]; uint8_t *k3_fb(void) { return fb; }
-static uint8_t fb2[K3_W * K3_H * ZMAX * ZMAX]; uint8_t *k3_fb2(void) { return fb2; } // secondo colore, solo per lo stile nebulosa
+static LENTA uint8_t fb2[K3_W * K3_H * ZMAX * ZMAX]; uint8_t *k3_fb2(void) { return fb2; } // secondo colore, solo per lo stile nebulosa
 static const float PI2 = 6.2831853f; static float velo = 1, TT = 0; // velo: opacità generale, TT: secondi
 static struct { float nx, ny, c; } TG[2]; static int nTG = 0;       // tagli: palpebre meccaniche
 static float liscio(float x) { x = clampf(x, 0, 1); return x * x * (3 - 2 * x); }
@@ -469,27 +475,28 @@ static float caso(int i) { uint32_t h = (uint32_t)i * 2654435761u; h ^= h >> 15;
 static float onda(float x) { int i = (int)floorf(x); float f = x - i; return mix(caso(i), caso(i + 1), f * f * (3 - 2 * f)); }
 static uint8_t *piano = fb; static inline void accendi(int x, int y, float a) { uint8_t &p = piano[y * K3_W * Z + x]; p = (uint8_t)(p + clampf(a, 0, 1) * (255 - p)); }
 // disegna una forma data la sua distanza: bordo netto più alone
-template <class D> static void forma(float x0, float y0, float x1, float y1, float v, float al, D dist) {
+// S: la distanza è vera (non cambia più di un pixel ogni pixel), quindi lontano dalla forma si salta. Sulla scheda vale da tre a cinque volte la velocità
+template <bool S = false, class D> static void forma(float x0, float y0, float x1, float y1, float v, float al, D dist) {
   v *= velo; if (v < .01f) return; int a0 = (int)fmaxf(0, floorf((x0 - al) * Z)), a1 = (int)fminf(K3_W * Z - 1, ceilf((x1 + al) * Z)), b0 = (int)fmaxf(0, floorf((y0 - al) * Z)), b1 = (int)fminf(K3_H * Z - 1, ceilf((y1 + al) * Z)); float iz = 1.f / Z, ia = al > 0 ? 1 / al : 0;
   for (int y = b0; y <= b1; y++) { float Y = (y + .5f) * iz; for (int x = a0; x <= a1; x++) {
-    float X = (x + .5f) * iz, d = dist(X, Y); if (d >= al + .5f) continue; float t = 1; for (int k = 0; k < nTG; k++) t = fminf(t, clampf((TG[k].c - TG[k].nx * X - TG[k].ny * Y) * Z + .5f, 0, 1)); if (t <= 0) continue;
+    float X = (x + .5f) * iz, d = dist(X, Y); if (d >= al + .5f) { if (S) { float k = (d - al - .5f) * Z - .01f; if (k > 1) x += k > 4096 ? 4096 : (int)k; } continue; } float t = 1; for (int k = 0; k < nTG; k++) t = fminf(t, clampf((TG[k].c - TG[k].nx * X - TG[k].ny * Y) * Z + .5f, 0, 1)); if (t <= 0) continue;
     float c = clampf(.5f - d * Z, 0, 1), g = d < al && ia > 0 ? 1 - fmaxf(d, 0) * ia : 0; accendi(x, y, v * t * (c + (1 - c) * g * g * .32f));
   } }
 }
 static void linea(float x0, float y0, float x1, float y1, float w, float v, float al = 0) {
   float dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy + 1e-6f, h = w / 2;
-  forma(fminf(x0, x1) - h, fminf(y0, y1) - h, fmaxf(x0, x1) + h, fmaxf(y0, y1) + h, v, al, [=](float X, float Y) { float px = X - x0, py = Y - y0, t = clampf((px * dx + py * dy) / L, 0, 1); return lun(px - t * dx, py - t * dy) - h; });
+  forma<true>(fminf(x0, x1) - h, fminf(y0, y1) - h, fmaxf(x0, x1) + h, fmaxf(y0, y1) + h, v, al, [=](float X, float Y) { float px = X - x0, py = Y - y0, t = clampf((px * dx + py * dy) / L, 0, 1); return lun(px - t * dx, py - t * dy) - h; });
 }
-static void disco(float cx, float cy, float r, float v, float al = 0) { forma(cx - r, cy - r, cx + r, cy + r, v, al, [=](float X, float Y) { return lun(X - cx, Y - cy) - r; }); }
+static void disco(float cx, float cy, float r, float v, float al = 0) { forma<true>(cx - r, cy - r, cx + r, cy + r, v, al, [=](float X, float Y) { return lun(X - cx, Y - cy) - r; }); }
 static void arco(float cx, float cy, float R, float w, float a0, float a1, float v, float al = 0) { // angoli in radianti, 0 a destra, orario
   float h = w / 2, m = (a0 + a1) / 2, s = (a1 - a0) / 2, RM = R + h + al + 1, Rm = fmaxf(0, R - h - al - 1); if (s <= 0) return; bool tutto = s >= 3.1415f; float ex0 = cx + R * cosf(a0), ey0 = cy + R * sinf(a0), ex1 = cx + R * cosf(a1), ey1 = cy + R * sinf(a1); RM *= RM; Rm *= Rm;
   float bx0 = fminf(ex0, ex1), bx1 = fmaxf(ex0, ex1), by0 = fminf(ey0, ey1), by1 = fmaxf(ey0, ey1); auto in = [&](float a) { float d = a - m; d -= PI2 * floorf(d / PI2 + .5f); return tutto || fabsf(d) <= s; }; // solo il riquadro che serve
   if (in(0)) bx1 = cx + R; if (in(PI2 / 2)) bx0 = cx - R; if (in(PI2 / 4)) by1 = cy + R; if (in(-PI2 / 4)) by0 = cy - R;
-  forma(bx0 - h, by0 - h, bx1 + h, by1 + h, v, al, [=](float X, float Y) { float dx = X - cx, dy = Y - cy, q = dx * dx + dy * dy; if (q > RM || q < Rm) return 1e3f; float dr = fabsf(sqrtf(q) - R) - h; if (tutto) return dr; float a = atan2f(dy, dx) - m; a -= PI2 * floorf(a / PI2 + .5f); if (fabsf(a) <= s) return dr; return fminf(lun(X - ex0, Y - ey0), lun(X - ex1, Y - ey1)) - h; });
+  forma<true>(bx0 - h, by0 - h, bx1 + h, by1 + h, v, al, [=](float X, float Y) { float dx = X - cx, dy = Y - cy, q = dx * dx + dy * dy; float dr = fabsf(sqrtf(q) - R) - h; if (q > RM || q < Rm) return dr; if (tutto) return dr; float a = atan2f(dy, dx) - m; a -= PI2 * floorf(a / PI2 + .5f); if (fabsf(a) <= s) return dr; return fminf(lun(X - ex0, Y - ey0), lun(X - ex1, Y - ey1)) - h; });
 }
 static void barra(float cx, float cy, float w, float h, float r, float v, float al = 0, float cs = 1, float sn = 0) { // rettangolo smussato, anche ruotato
   float hx = w / 2, hy = h / 2, bx = hx * fabsf(cs) + hy * fabsf(sn), by = hy * fabsf(cs) + hx * fabsf(sn);
-  forma(cx - bx, cy - by, cx + bx, cy + by, v, al, [=](float X, float Y) { float dx = X - cx, dy = Y - cy, qx = fabsf(dx * cs + dy * sn) - hx + r, qy = fabsf(dy * cs - dx * sn) - hy + r; return (qx > 0 && qy > 0 ? lun(qx, qy) : fmaxf(qx, qy)) - r; });
+  forma<true>(cx - bx, cy - by, cx + bx, cy + by, v, al, [=](float X, float Y) { float dx = X - cx, dy = Y - cy, qx = fabsf(dx * cs + dy * sn) - hx + r, qy = fabsf(dy * cs - dx * sn) - hy + r; return (qx > 0 && qy > 0 ? lun(qx, qy) : fmaxf(qx, qy)) - r; });
 }
 static void raggio(float cx, float cy, float r0, float r1, float a, float w, float v, float al = 0) { float c = cosf(a), s = sinf(a); linea(cx + c * r0, cy + s * r0, cx + c * r1, cy + s * r1, w, v, al); }
 static void angolari(float x0, float y0, float x1, float y1, float l, float w, float v) {
@@ -584,12 +591,12 @@ static float pup = .34f, gx3 = 0; static int stileM = 6;
 static Mente M = {4, 0, 0, 0, .1f, .1f, .2f, 0, 0, 0, 1, .5f}; static float fase = 0, ragV = 0, urto = 1, giroM = 0, calR = 240, calG = 138, calB = 40; static int emoPrima = 0;
 static uint8_t RU[4096]; static bool ruPronto = false; // rumore: una griglia casuale, ripetuta
 static inline float ru(float x, float y) { int i = (int)floorf(x), j = (int)floorf(y); float f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); int a = (j & 63) << 6, b = ((j + 1) & 63) << 6, c = i & 63, d = (i + 1) & 63; return mix(mix(RU[a | c], RU[a | d], f), mix(RU[b | c], RU[b | d], f), g) * (1 / 255.f); }
-enum { TX = 256 }; static uint8_t FIB[TX * TX]; // la trama delle fibre, calcolata una volta sola e ripetibile sui bordi
+enum { TX = 256 }; static LENTA uint8_t FIB[TX * TX]; // la trama delle fibre, calcolata una volta sola e ripetibile sui bordi
 static float gradi(float x, float y, int per, int seme) { // rumore a gradiente, periodico
   int i = (int)floorf(x), j = (int)floorf(y); float f = x - i, g = y - j, v[4]; for (int k = 0; k < 4; k++) { int a = i + (k & 1), b = j + (k >> 1); a = ((a % per) + per) % per; b = ((b % per) + per) % per; float q = caso(a * 131 + b * 7919 + seme * 104729) * PI2; v[k] = cosf(q) * (f - (k & 1)) + sinf(q) * (g - (k >> 1)); }
   f = f * f * f * (f * (f * 6 - 15) + 10); g = g * g * g * (g * (g * 6 - 15) + 10); return mix(mix(v[0], v[1], f), mix(v[2], v[3], f), g) * 1.41f;
 }
-enum { IA = 512, IR = 128 }; static uint8_t FIR[IA * IR]; // fibre dell'iride: angolo per raggio
+enum { IA = 512, IR = 128 }; static LENTA uint8_t FIR[IA * IR]; // fibre dell'iride: angolo per raggio
 static void posa(float *T, float x, float y, float w, int A, int B, bool giro) { int i = (int)x, j = (int)y; float f = x - i, g = y - j; int c = (i + 1) % A, d = giro ? (j + 1) % B : (j + 1 < B ? j + 1 : j); i %= A; j %= B; T[j * A + i] += w * (1 - f) * (1 - g); T[j * A + c] += w * f * (1 - g); T[d * A + i] += w * (1 - f) * g; T[d * A + c] += w * f * g; }
 static inline float fir(float a, float r) { r = clampf(r, 0, IR - 1.01f); int i = (int)floorf(a), j = (int)r; float f = a - i, g = r - j; const uint8_t *p = FIR + j * IA; int c = i & (IA - 1), d = (i + 1) & (IA - 1); return mix(mix(p[c], p[d], f), mix(p[IA + c], p[IA + d], f), g) * (1 / 255.f); }
 static void fibreNascono() {
@@ -792,9 +799,10 @@ static inline float senT(float a) { a *= .159154943f; a -= floorf(a + .5f); a = 
 struct Bordo { float a3, a6, a12, f; };
 static void anello(float cx, float cy, float R, float w, float k, float ax, Bordo o, int N, float pieno, float rot, float v, float al = 0) {
   if (R < 1 || pieno <= .01f || v < .02f) return; float am = fabsf(o.a3) + fabsf(o.a6) + fabsf(o.a12), h = w / 2, ca = cosf(ax), sa = sinf(ax), B = R * (1 + am) + h, fas = R * am + (h + al + 1.5f) / k, pas = PI2 / N, mez = pas * fminf(pieno, 1) / 2, pen = 1 / sqrtf(1 + 9 * o.a3 * o.a3 * .5f + 36 * o.a6 * o.a6 * .5f + 60 * o.a12 * o.a12); bool tutto = pieno >= .995f, mosso = am > .002f; const float f3 = o.f * 2.3f, f6 = o.f * 3.1f;
-  forma(cx - B, cy - B, cx + B, cy + B, v, al, [=](float X, float Y) { float dx = X - cx, dy = Y - cy, x = dx * ca + dy * sa, y = (dy * ca - dx * sa) / k, q = sqrtf(x * x + y * y); if (fabsf(q - R) > fas) return 1e3f; float gy = y / k, g = q / (sqrtf(x * x + gy * gy) + 1e-3f); if ((fabsf(q - R) - R * am) * g * pen > h + al + 1) return 1e3f; float a = !tutto || mosso ? arcoT(y, x) + ax : 0, T = R;
+  const float niente = al + .5f; // fuori: «niente» non salta, di più salta di quanto è sicuro
+  forma<true>(cx - B, cy - B, cx + B, cy + B, v, al, [=](float X, float Y) { float dx = X - cx, dy = Y - cy, x = dx * ca + dy * sa, y = (dy * ca - dx * sa) / k, q = sqrtf(x * x + y * y); if (fabsf(q - R) > fas) return niente + (fabsf(q - R) - fas) * k; float gy = y / k, g = q / (sqrtf(x * x + gy * gy) + 1e-3f); if ((fabsf(q - R) - R * am) * g * pen > h + al + 1) return niente; float a = !tutto || mosso ? arcoT(y, x) + ax : 0, T = R;
     if (mosso) { float d = a * 12 / PI2 + o.f; d -= floorf(d); T *= 1 + o.a3 * senT(3 * a + f3) + o.a6 * senT(6 * a - f6) + o.a12 * (d < .16f ? d / .08f - 1 : 1 - (d - .16f) / .42f); }
-    float dr = fabsf(q - T) * g * pen; if (tutto) return dr - h; float m = a - rot; m -= pas * floorf(m / pas + .5f); m = (fabsf(m) - mez) * q * g; return m > 0 ? lun(m, dr) - h : dr - h; });
+    float dr = fabsf(q - T) * g * pen; if (tutto) return fminf(dr - h, niente); float m = a - rot; m -= pas * floorf(m / pas + .5f); m = (fabsf(m) - mez) * q * g; return fminf(m > 0 ? lun(m, dr) - h : dr - h, niente); });
 }
 static float mezzoGiro(float a) { return a - PI2 / 2 * floorf(a / (PI2 / 2) + .5f); }
 static void sPlancia() {
@@ -970,6 +978,7 @@ uint32_t k3_tinta(int riga, int v) {
   float a = clampf(v / 215.f, 0, 1), w = clampf((v - 205) / 50.f, 0, 1) * .42f, l = riga & 1 ? .93f : 1; int r = (int)(mix(mix(10, F.r, a), 255, w) * l), g = (int)(mix(mix(14, F.g, a), 255, w) * l), b = (int)(mix(mix(10, F.bl, a), 255, w) * l); return (uint32_t)(r << 16 | g << 8 | b);
 }
 int k3_due(void) { return stile > 5 && (vista == V_OCCHI || vista == V_PENSA || vista == V_ASCOLTA || vista == V_SONNO); }
+int k3_piano(void) { return !k3_due() || stile > 8; }
 uint32_t k3_colore(int riga, int v, int w) { // unisce guscio (v) e fibre (w)
   if (stile > 8) { float a = v / 255.f, m = clampf(a * 1.7f, 0, 1), k = clampf((a - .38f) * 1.7f, 0, 1), b = clampf((a - .86f) * 4, 0, 1) * .5f, l = riga & 1 ? .95f : 1; static const float F0[3] = {5, 7, 12}; int c[3]; for (int i = 0; i < 3; i++) c[i] = (int)(mix(mix(mix(tono ? 4 + cR[i] * .035f : F0[i], cR[i], m), cR[3 + i], k), 255, b) * l); return (uint32_t)(c[0] << 16 | c[1] << 8 | c[2]); }
   float a = v / 255.f, b = w / 255.f, l = riga & 1 ? .94f : 1, k = a * a * a * a, h = clampf((b - .55f) * 2.2f, 0, 1), m = b * (1.15f - .15f * b); int r = (int)(fminf(255, 6 + a * 66 + k * 165 + m * calR) * l), g = (int)(fminf(255, 8 + a * 172 + k * 74 + m * calG * (.72f + .3f * b) + h * 46) * l), z = (int)(fminf(255, 13 + a * 222 + k * 20 + m * calB * .85f + h * 48) * l); return (uint32_t)(r << 16 | g << 8 | z);

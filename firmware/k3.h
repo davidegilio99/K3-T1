@@ -29,6 +29,7 @@ K3_API void k3_disegna(void);                     // riempie k3_fb
 K3_API uint8_t *k3_fb(void);                      // 320x170, un byte per pixel (intensità)
 K3_API uint32_t k3_tinta(int riga, int intensita);// colore 0xRRGGBB di quel pixel
 K3_API int k3_due(void);                          // 1 se lo schermo usa due colori: allora leggere anche k3_fb2 e usare k3_colore
+K3_API int k3_piano(void);                        // 1 se k3_fb2 è vuoto: basta una tavola di 256 colori per riga pari e dispari
 K3_API uint8_t *k3_fb2(void);                     // secondo piano, stessa misura di k3_fb
 K3_API uint32_t k3_colore(int riga, int v, int w);// colore 0xRRGGBB dai due piani
 K3_API void k3_audio(int16_t *out, int n, int freq); // campioni per l'altoparlante

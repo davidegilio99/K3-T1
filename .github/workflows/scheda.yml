@@ -1,11 +1,37 @@
+# Compila il programma della scheda e lo mette in public/firmware, da dove lo prendono la pagina /installa e l'aggiornamento dall'app.
 name: Programma della scheda
 on:
   push:
-    branches: [scheda]
+    branches: [main, scheda]
+    paths: ['firmware/**', '.github/workflows/scheda.yml']
+  workflow_dispatch:
 permissions:
   contents: write
+concurrency: scheda-${{ github.ref }}
 jobs:
-  prova:
+  compila:
     runs-on: ubuntu-latest
+    container: espressif/idf:v5.4.2
     steps:
-      - run: echo pronto
+      - uses: actions/checkout@v4
+      - name: Compila
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          . $IDF_PATH/export.sh > /dev/null
+          cd firmware/scheda
+          echo "$(date -u +%Y.%m.%d)-$(git rev-parse --short HEAD)" > version.txt
+          if ! idf.py build > /tmp/c.txt 2>&1; then
+            grep -E "error:|Error|undefined reference|FAILED|overflowed" /tmp/c.txt | sort -u | head -9 | while read -r r; do echo "::error::$r"; done
+            tail -60 /tmp/c.txt; exit 1
+          fi
+          idf.py size | tee /tmp/s.txt | head -30; echo "::notice::$(ls -l build/k3.bin | awk '{print $5}') byte. $(grep -E 'DIRAM|IRAM|PSRAM|Flash|EXT' /tmp/s.txt | tr -s ' │|' ' ' | tr '\n' ';' | head -c 900)"
+      - name: Pubblica
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          D=public/firmware; mkdir -p $D; B=firmware/scheda/build
+          cp $B/k3.bin $B/bootloader/bootloader.bin $B/ota_data_initial.bin $D/; cp $B/partition_table/partition-table.bin $D/partizioni.bin
+          printf '{"v":"%s"}\n' "$(cat firmware/scheda/version.txt)" > $D/versione.json
+          git config user.name "K3 compilatore"; git config user.email "actions@github.com"
+          git add $D; git diff --cached --quiet || { git commit -m "Programma della scheda $(cat firmware/scheda/version.txt)"; git pull --rebase; git push; }
