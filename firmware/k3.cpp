@@ -50,7 +50,15 @@ static int emoId(const char *s) { for (int i = 0; i < NEMO; i++) if (!strcmp(s, 
 // ---------------------------------------------------------------- parole sonore
 // curva: tratti separati da |, punti "millisecondi,altezza(0-100)", e davanti al tratto la lettera della voce: f fischio, n note, t trillo, v morbido, u urlo, c elettrico
 struct Parola { char id[16]; char c[200]; char n[40]; }; // n: che cosa significa, per i sottotitoli
+#ifdef ESP_PLATFORM // l'originale resta nella flash, la copia che si può cambiare nella memoria esterna
+#define PAR_FISSE static const Parola PAR0[112]
+#else
+#define PAR_FISSE static Parola PAR[112]
+#endif
 #include "parole.h"
+#ifdef ESP_PLATFORM
+static LENTA Parola PAR[112];
+#endif
 static int parId(const char *s) { for (int i = 0; i < nPar; i++) if (!strcmp(s, PAR[i].id)) return i; return -1; }
 
 // ---------------------------------------------------------------- configurazione
@@ -1009,7 +1017,11 @@ void k3_disegna(void) {
 
 
 // ---------------------------------------------------------------- ciclo
-void k3_init(uint32_t s) { rs = s ? s : 7; F.o = 0; vDa = now; avvioFino = now + 2700; faccia(NEUTRO, 0); fraseInizio(); suona("acceso ciao"); msg("{\"t\":\"evento\",\"n\":\"acceso\"}"); }
+void k3_init(uint32_t s) {
+#ifdef ESP_PLATFORM
+  memcpy(PAR, PAR0, sizeof PAR);
+#endif
+  rs = s ? s : 7; F.o = 0; vDa = now; avvioFino = now + 2700; faccia(NEUTRO, 0); fraseInizio(); suona("acceso ciao"); msg("{\"t\":\"evento\",\"n\":\"acceso\"}"); }
 void k3_tick(float dt) {
   now += dt; float q = fminf(1, dt * .011f), s = dt / 1000; bool visto = now < manoFino || viso.c;
   // risposta alla voce, se il Mac non ha già risposto lui
