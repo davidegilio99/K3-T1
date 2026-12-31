@@ -38,5 +38,8 @@ K3_API float k3_inclina(void);                    // servo: gradi, + = in su, da
 K3_API int k3_luce(void);
 enum { K3_LED = 7 };
 K3_API uint8_t *k3_luci(void);                    // 7 LED, rosso verde blu. 0-3: i quattro dietro la colonna del petto, dall'alto in basso; 4-6: quelli a destra, dall'alto in basso. Chiamare 30-60 volte al secondo
+// Sulla scheda la luce arriva in modo diverso alle quattro finestre: moltiplicare le luci 0-3 per questi valori, poi correggerli a occhio. Stime dal modello 3D, mai provate.
+// LED visti dal lato delle luci, USB-C in alto, mm dal centro: 0 = (-19.7, 10.1), 1 = (-21.3, -5.9), 2 = (14.3, -17.5), 3 = (-4.8, -21.8), 4 = (-7.4, 21.2), 5 = (14.3, 17.5), 6 = (22.4, 0)
+const float K3_LED_FORZA[7] = {.2f, .35f, .7f, 1, .5f, .5f, .5f};
 K3_API float k3_stato(int quale);                 // 0 umore -1..1, 1 energia 0..1, 2 confidenza 0..1, 3 offeso 0/1
 K3_API const char *k3_msg(void);                  // prossimo messaggio per il Mac, "" se non ce ne sono
