@@ -25,7 +25,20 @@ jobs:
             grep -E "error:|Error|undefined reference|FAILED|overflowed" /tmp/c.txt | sort -u | head -9 | while read -r r; do echo "::error::$r"; done
             tail -60 /tmp/c.txt; exit 1
           fi
-          idf.py size | tee /tmp/s.txt | head -30; echo "::notice::$(ls -l build/k3.bin | awk '{print $5}') byte. $(grep -E 'DIRAM|IRAM|PSRAM|Flash|EXT' /tmp/s.txt | tr -s ' │|' ' ' | tr '\n' ';' | head -c 900)"
+          idf.py size > /tmp/s.txt 2>&1 || true; cat /tmp/s.txt; echo "::notice::$(ls -l build/k3.bin | awk '{print $5}') byte. $(grep -E 'DIRAM|IRAM|PSRAM|Flash|EXT' /tmp/s.txt | tr -s ' │|' ' ' | tr '\n' ';' | cut -c1-900)"
+      - name: Prova nel simulatore della scheda
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          . $IDF_PATH/export.sh > /dev/null; apt-get update -qq; apt-get install -y -qq libgcrypt20 libglib2.0-0 libpixman-1-0 libsdl2-2.0-0 libslirp0 > /dev/null
+          python $IDF_PATH/tools/idf_tools.py install qemu-xtensa > /dev/null; . $IDF_PATH/export.sh > /dev/null
+          cd firmware/scheda; export K3_PROVA=1
+          if ! idf.py -B /tmp/prova -DSDKCONFIG=/tmp/prova.cfg "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.prova" build > /tmp/p.txt 2>&1; then grep -E "error:|overflowed" /tmp/p.txt | head -5 | sed 's/^/::error::/' || true; exit 1; fi
+          (cd /tmp/prova && esptool.py --chip esp32s3 merge_bin --fill-flash-size 16MB -o tutto.bin @flash_args > /dev/null)
+          timeout 420 qemu-system-xtensa -nographic -no-reboot -machine esp32s3 -m 8M -global driver=ssi_psram,property=is_octal,value=true -drive file=/tmp/prova/tutto.bin,if=mtd,format=raw -serial file:/tmp/q.txt -monitor none > /tmp/qe.txt 2>&1 &
+          Q=$!; for i in $(seq 1 80); do sleep 5; grep -qE "PROVA FINITA|Guru|abort\(|rst:0x.*rst:0x" /tmp/q.txt 2>/dev/null && break; kill -0 $Q 2>/dev/null || break; done; kill $Q 2>/dev/null || true
+          tail -c 3500 /tmp/q.txt || true; tail -5 /tmp/qe.txt || true; echo "::notice::$(grep -aE 'PROVA|Guru|abort|Backtrace|assert|overflow' /tmp/q.txt | tr -d '\r' | tr '\n' ';' | cut -c1-1500)"
+          grep -q "PROVA FINITA" /tmp/q.txt
       - name: Pubblica
         if: github.ref == 'refs/heads/main'
         shell: bash

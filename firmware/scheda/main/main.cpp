@@ -52,9 +52,20 @@ bool usbRiga(const char *r) {
 }
 static void usb(void *) { static char b[1100]; int n = 0; for (;;) { char c; if (usb_serial_jtag_read_bytes(&c, 1, portMAX_DELAY) != 1) continue; if (c == '\n' || c == '\r') { b[n] = 0; if (n) usbRiga(b); n = 0; } else if (n < (int)sizeof b - 1) b[n++] = c; } }
 
+#ifdef K3_PROVA // nel simulatore della scheda non ci sono Wi-Fi, schermo e codec: si prova il motore, con i suoi compiti e la sua memoria
+static volatile int giri = 0; static void provaVita(void *) { static int16_t a[240]; for (;;) { { Presa p; k3_tick(10); k3_audio(a, 240, FREQ); k3_msg(); } giri++; vTaskDelay(1); } }
+static void prova(void *) {
+  const char *S[] = {"plancia", "campo", "onda", "sfera", "ottiche", "iride", "buconero", "nebulosa"}, *C[] = {"{\"t\":\"timer\",\"sec\":60,\"nome\":\"PASTA\"}", "{\"t\":\"scheda\",\"tipo\":\"dado\",\"n\":20,\"val\":\"17\",\"ms\":4000}", "{\"t\":\"cuore\",\"testo\":\"Ti voglio bene\",\"ms\":4000}", "{\"t\":\"suono\",\"frase\":[\"ciao\",\"felice\",\"wow\"]}", "{\"t\":\"dormi\"}"};
+  for (auto s : S) { char b[80]; snprintf(b, sizeof b, "{\"t\":\"config\",\"stile\":\"%s\"}", s); comanda(b); vTaskDelay(pdMS_TO_TICKS(300)); int64_t t = esp_timer_get_time(); long somma = 0; for (int i = 0; i < 5; i++) k3_disegna(); for (int i = 0; i < K3_W * K3_H; i++) somma += k3_fb()[i]; printf("PROVA %s %lld us, luce %ld\n", s, (esp_timer_get_time() - t) / 5, somma); }
+  comanda("{\"t\":\"config\",\"stile\":\"plancia\"}"); for (auto c : C) { comanda(c); for (int i = 0; i < 6; i++) { k3_disegna(); vTaskDelay(pdMS_TO_TICKS(120)); } }
+  printf("PROVA giri %d, pila disegno %u, veloce %u, esterna %u\n", giri, (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM)); printf("PROVA FINITA\n"); vTaskDelete(nullptr);
+}
+extern "C" void app_main(void) { motore = xSemaphoreCreateRecursiveMutex(); memoriaInizia(); k3_init(7); cuoreRicorda(); usbRiga("{\"t\":\"schermo\",\"testo\":\"Prova\"}"); ascoltoInizia(); xTaskCreatePinnedToCore(provaVita, "vita", 8000, nullptr, 12, nullptr, 0); xTaskCreatePinnedToCore(prova, "schermo", 14000, nullptr, 4, nullptr, 1); }
+#else
 extern "C" void app_main(void) {
   motore = xSemaphoreCreateRecursiveMutex(); usb_serial_jtag_driver_config_t u = {}; u.tx_buffer_size = 1024; u.rx_buffer_size = 1024; if (usb_serial_jtag_driver_install(&u) == ESP_OK) usb_serial_jtag_vfs_use_driver();
   memoriaInizia(); k3_init(esp_random()); cuoreRicorda(); pezzi[3] = i2c(); pezzi[0] = schermoInizia(); pezzi[2] = corpoInizia(); pezzi[1] = audioInizia(); ascoltoInizia(); // se un pezzo manca, il resto funziona lo stesso
   xTaskCreatePinnedToCore(vita, "vita", 8000, nullptr, 12, nullptr, 0); xTaskCreatePinnedToCore(usb, "usb", 8000, nullptr, 3, nullptr, 0); reteInizia(); stato();
   for (int i = 1;; i++) { vTaskDelay(pdMS_TO_TICKS(60000)); if (i % 10 == 0) cuoreSalva(); }
 }
+#endif
