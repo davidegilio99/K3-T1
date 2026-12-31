@@ -1,5 +1,5 @@
 // File generato da app/parole.js con strumenti/parole.mjs: non modificarlo a mano
-static Parola PAR[112] = {
+PAR_FISSE = {
   {"ciao", "f0,48 70,84 150,60|n180,70 420,88|f450,74 560,96", "Ciao"},
   {"si", "f0,62 60,84|f95,84 190,92", "Sì"},
   {"no", "v0,56 130,40|v170,44 380,24", "No"},

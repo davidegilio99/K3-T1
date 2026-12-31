@@ -2,6 +2,7 @@
 // A voce la frase va al server, che la butta via se non dice «K3»: per questo di serie è spento.
 #include "scheda.h"
 #include "esp_heap_caps.h"
+#include "esp_attr.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -9,7 +10,7 @@
 #include <string.h>
 #include <stdlib.h>
 enum { MAX = FREQ * 12, PRIMA = FREQ * 4 / 10 }; // fino a 12 secondi, con 0,4 secondi prima dell'inizio
-static int16_t *R, *U, PRE[PRIMA]; static int nR = 0, pr = 0; static volatile int fase = 0; // 0 aspetta, 1 registra a comando, 2 registra a voce, 3 spedisce
+static int16_t *R, *U; static EXT_RAM_BSS_ATTR int16_t PRE[PRIMA]; static int nR = 0, pr = 0; static volatile int fase = 0; // 0 aspetta, 1 registra a comando, 2 registra a voce, 3 spedisce
 static volatile bool chiesto = false, aVoce = false; static bool detta = false; static float fondo = .004f; static int voce = 0, muto = 0; static SemaphoreHandle_t pronta; static int oggi = 0; static uint32_t giorno = 0;
 void ascoltaAdesso(void) { chiesto = true; }
 static void inizia(int f) { nR = 0; voce = muto = 0; detta = false; if (f == 2) { for (int i = 0; i < PRIMA; i++) R[nR++] = PRE[(pr + i) % PRIMA]; } fase = f; comanda("{\"t\":\"ascolta\",\"on\":true}"); }

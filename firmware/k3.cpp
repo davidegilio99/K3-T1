@@ -1,5 +1,11 @@
 // K3-T1, nucleo: carattere, faccia, voce e testa. Vedi k3.h.
 #include "k3.h"
+#ifdef ESP_PLATFORM // sulla scheda le trame grandi stanno nella memoria esterna; fb resta in quella veloce
+#include "esp_attr.h"
+#define LENTA EXT_RAM_BSS_ATTR
+#else
+#define LENTA
+#endif
 #include "font.h"
 #include "moto.h"
 #include <math.h>
@@ -52,7 +58,7 @@ enum { PURO, METALLICO, RUVIDO, FISCHIO, DROIDE };
 static struct { int timbro; float tono, vel, vol, chiac, sonno; uint32_t col; bool fifone, brontolone, affettuoso; float occhi, vita; bool sott; } cfg = {DROIDE, 0, 1, .7f, 3, 5, 0xd9c65a, false, false, false, 47, 6, true}; // occhi: altezza dei tuoi sopra il piano, cm. vita: quanto si muove da solo, 0-10
 
 // ---------------------------------------------------------------- messaggi verso il Mac
-static char coda[24][220]; static int qa = 0, qb = 0;
+static LENTA char coda[24][220]; static int qa = 0, qb = 0;
 static void msg(const char *s) { snprintf(coda[qb], sizeof coda[0], "%s", s); qb = (qb + 1) % 24; if (qb == qa) qa = (qa + 1) % 24; }
 const char *k3_msg(void) { if (qa == qb) return ""; const char *s = coda[qa]; qa = (qa + 1) % 24; return s; }
 
@@ -132,7 +138,7 @@ static float seno(float f) { f -= floorf(f); return sinf(f * 6.2831853f); }
 static unsigned mesc(unsigned x) { x ^= x >> 13; x *= 0x5bd1e995u; x ^= x >> 15; return x; }
 // Una voce per tratto. Tutto è calcolato qui: nessuna registrazione.
 void k3_audio(int16_t *out, int n, int freq) {
-  static float ph = 0, pm = 0, lp = 0, inc = 0, env = 0, p2 = 0, p3 = 0, tv = 0, cont = 0, corr = 0, rum = 0, eco[2400]; static int ult = -1, passo = -1, ie = 0; static char prec = 'f'; static bool legato = false; /* il tratto parte dall'altezza del precedente e scivola */ static float salto = 1;
+  static float ph = 0, pm = 0, lp = 0, inc = 0, env = 0, p2 = 0, p3 = 0, tv = 0, cont = 0, corr = 0, rum = 0; static LENTA float eco[2400]; static int ult = -1, passo = -1, ie = 0; static char prec = 'f'; static bool legato = false; /* il tratto parte dall'altezza del precedente e scivola */ static float salto = 1;
   float dt = 1000.f / freq, picco = 0; const bool dro = cfg.timbro == DROIDE; const float baseHz = dro ? 300 : 220, tetto = freq * .42f; const int r1 = (int)fminf(2399, freq * .031f), r2 = (int)fminf(2399, freq * .047f);
   for (int i = 0; i < n; i++) {
     float s = 0;
@@ -459,12 +465,6 @@ static struct { float o, t, k, b, a, x, y, i, piega, r, g, bl; int forma; } F = 
 enum { ZMAX = 3 }; static int Z = 2;
 #else
 enum { ZMAX = 1 }; static const int Z = 1;
-#endif
-#ifdef ESP_PLATFORM // sulla scheda le trame grandi stanno nella memoria esterna; fb resta in quella veloce
-#include "esp_attr.h"
-#define LENTA EXT_RAM_BSS_ATTR
-#else
-#define LENTA
 #endif
 static uint8_t fb[K3_W * K3_H * ZMAX * ZMAX]; uint8_t *k3_fb(void) { return fb; }
 static LENTA uint8_t fb2[K3_W * K3_H * ZMAX * ZMAX]; uint8_t *k3_fb2(void) { return fb2; } // secondo colore, solo per lo stile nebulosa
