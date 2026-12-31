@@ -5,7 +5,7 @@ import { occorrenze, attuale, piuGiorni } from '../app/tempo.js';
 import { APP, mattino, consiglio, meteo, qui, giornoK, daLocale } from './fonti.js';
 import { altezzaVoce } from '../app/orecchio.js';
 import { colBimbo } from '../app/incontri.js';
-import { pensa, descrivi, trascrivi, aggiusta, usa } from './cervello.js';
+import { chiamaK3, pensa, descrivi, trascrivi, aggiusta, usa } from './cervello.js';
 
 export default {
   async fetch(req, env) {
@@ -156,13 +156,16 @@ export class Casa extends DurableObject {
     let frase, hz = 0, bimbo = false, voce = via === 'ascolta', vocab = [], animo = [], storia = []; const daDati = () => this.dato('log', []).slice(-6).map((x) => ({ io: x?.io, t: x?.t }));
     if (via === 'ascolta') {
       const b = await req.arrayBuffer(); if (b.byteLength < 1000 || b.byteLength > 3000000) return no(400, 'Registrazione non valida'); if (!this.env.AI) return no(503, 'Il cervello non è ancora acceso');
-      try { vocab = await this.vocabolario(); frase = await trascrivi(this.env.AI, b, vocab); this.note ??= new Set(await this.elenco('it')); frase = aggiusta(frase, vocab, this.note); } catch (e) { console.error('Voce', e?.message); return no(503, 'Adesso non riesco a capire la voce: scrivimi'); }
+      try { vocab = await this.vocabolario(); frase = await trascrivi(this.env.AI, b, vocab);
+        // ascolto a voce: se non l'hanno chiamato e non stava già parlando con qualcuno, la frase si butta senza salvarla
+        if (new URL(req.url).searchParams.has('chiamato') && !chiamaK3(frase) && ora - (this.parlato || 0) > 15000) return si({ frase: '', ignora: true }); this.note ??= new Set(await this.elenco('it')); frase = aggiusta(frase, vocab, this.note); } catch (e) { console.error('Voce', e?.message); return no(503, 'Adesso non riesco a capire la voce: scrivimi'); }
       if (!frase || new URL(req.url).searchParams.has('solo')) return si({ frase }); storia = daDati(); try { hz = altezzaVoce(campioni(b), 16000); } catch { /* non è un WAV a 16 kHz: si resta nel dubbio */ }
     } else { const b = await corpo(req); frase = String(b.testo || '').replace(/\s+/g, ' ').trim().slice(0, 500); if (!frase) return no(400, 'Non hai scritto niente'); bimbo = b.bimbo === true; if (b.voce) { voce = true; vocab = await this.vocabolario(); } animo = Array.isArray(b.animo) ? b.animo : []; storia = Array.isArray(b.storia) ? b.storia.filter((x) => x && typeof x === 'object') : daDati(); }
     const num = (v, d) => Number.isFinite(+v) && v != null ? Math.max(-1, Math.min(1, +v)) : d, cambi = {};
     this.incM ??= {}; const r = await pensa(this.contesto({ ai: this.env.AI, hz, incM: this.incM, bimbo: bimbo || (droide && colBimbo(this.incM)), incontri: droide, voce, vocab, animo: [num(animo[0], .3), num(animo[1], .6), num(animo[2], .3), !!animo[3]], metti: (k, v) => { this.salva(k, v); cambi[k] = v; } }), frase, storia);
     if (cambi.timers || cambi.prom) await this.sveglia();
     if (Object.keys(cambi).length) this.spargi('app', JSON.stringify({ t: 'cambiato', da: 'cervello' }));
+    if (droide) this.parlato = Date.now(); if (droide && cambi.timers) r.fw.push(this.timerK3() ?? { t: 'timer', sec: 0 });
     if (droide) { // l'app non ha visto la domanda: resta nella conversazione
       this.salva('log', [...this.dato('log', []), { io: frase, p: r.frase, t: r.testo, e: r.emo }].slice(-30)); this.spargi('app', JSON.stringify({ t: 'cambiato', da: 'cervello' })); }
     return si({ domanda: frase, ...r, dati: cambi });
@@ -294,7 +297,7 @@ export class Casa extends DurableObject {
     const { 0: fuori, 1: qui } = new WebSocketPair(); this.ctx.acceptWebSocket(qui, [ruolo]); qui.serializeAttachment({ vero: !!a, da: Date.now() }); this.presenze(); if (ruolo === 'occhio' || ruolo === 'guarda') this.occhio(); return new Response(null, { status: 101, webSocket: fuori });
   }
   aperti(r) { return this.ctx.getWebSockets(r).filter((w) => w.readyState === 1); }
-  chi() { return { k3: this.aperti('k3').length > 0, mac: this.aperti('mac').length > 0, occhio: this.aperti('occhio').length > 0 }; }
+  chi() { return { k3: this.aperti('k3').length > 0, mac: this.aperti('mac').length > 0, occhio: this.aperti('occhio').length > 0, ...this.segreto('k3v', {}) }; }
   spargi(ruolo, testo, tranne) { for (const w of this.aperti(ruolo)) if (w !== tranne) try { w.send(testo); } catch { /* già chiuso */ } }
   presenze() { this.spargi(undefined, JSON.stringify({ t: 'chi', ...this.chi() })); }
   // ---- la telecamera: le immagini passano di qui verso chi guarda e non vengono mai salvate. Se nessuno guarda, l'occhio è spento
@@ -305,12 +308,22 @@ export class Casa extends DurableObject {
       n++; if (v.n >= 3) continue; if (!v.n) v.q = ora; v.n++; try { w.send(m); } catch { /* già chiuso */ } }
     if (!n) this.occhio();
   }
+  // ---- il droide vero: quando si collega dice la sua versione e riceve aspetto, parole insegnate e timer in corso, anche con l'app chiusa
+  accoglie(ws, o) {
+    this.tieni('k3v', { v: String(o.v || '').slice(0, 40), orecchie: o.voce ? 1 : 0 }); this.presenze(); const a = this.segreto('aspettoK3', { c: null, p: {} }); try { if (a.c) ws.send(JSON.stringify(a.c)); for (const x of Object.values(a.p)) ws.send(JSON.stringify(x)); const t = this.timerK3(); if (t) ws.send(JSON.stringify(t)); } catch { /* già chiuso */ }
+  }
+  ricordaAspetto(o) { // config e parole mandate dall'app
+    if (o.t === 'orecchie') { this.tieni('k3v', { ...this.segreto('k3v', {}), orecchie: o.on ? 1 : 0 }); return this.presenze(); } if (o.t !== 'config' && o.t !== 'parola') return; const a = this.segreto('aspettoK3', { c: null, p: {} }), prima = JSON.stringify(a);
+    if (o.t === 'config') a.c = { ...a.c, ...o }; else if (typeof o.id === 'string' && (Object.hasOwn(a.p, o.id) || Object.keys(a.p).length < 70)) a.p[o.id] = o; if (JSON.stringify(a) !== prima) this.tieni('aspettoK3', a);
+  }
+  timerK3() { const ora = Date.now(), l = this.dato('timers', []).filter((t) => t.fine > ora).sort((x, y) => x.fine - y.fine), s = (t) => Math.max(.1, (t.fine - ora) / 1000), n = (t) => (t.n || 'Timer').toUpperCase().slice(0, 14), [a, b, c] = l; return a ? { t: 'timer', sec: s(a), tot: a.dur, nome: n(a), suono: this.vuole('timer') ? (this.dato('avvisi', {}).timer?.s ?? SUONI.timer).join(' ') : '~1', ...(b && { s1: s(b), t1: b.dur, n1: n(b) }), ...(c && { s2: s(c), t2: c.dur, n2: n(c) }) } : null; }
   async webSocketMessage(ws, m) {
     const [chi] = this.ctx.getTags(ws); if (chi === 'occhio') { if (typeof m !== 'string') this.immagine(m); return; }
     if (chi === 'guarda') { if (typeof m !== 'string' || m.length > 200) return; if (m === 'v') { const v = this.volo?.get(ws); if (v) { v.n = Math.max(0, v.n - 1); v.q = Date.now(); } return; } let o; try { o = JSON.parse(m); } catch { return; } if (o?.t === 'testa' && Number.isFinite(o.gira) && Number.isFinite(o.inclina)) this.spargi('occhio', JSON.stringify({ t: 'testa', gira: Math.max(-90, Math.min(90, o.gira)), inclina: Math.max(-20, Math.min(20, o.inclina)) })); return; }
     if (typeof m !== 'string' || m.length > 4096) return; const [da] = this.ctx.getTags(ws);
+    let o; try { o = JSON.parse(m); } catch { o = null; } if (da === 'k3' && o?.t === 'sono') return this.accoglie(ws, o); if (da === 'app' && o && typeof o === 'object') this.ricordaAspetto(o);
     for (const r of ['app', 'k3', 'mac']) if (r !== da) this.spargi(r, m, ws);
-    if (da !== 'app') { let o; try { o = JSON.parse(m); } catch { return; } if (o && typeof o === 'object') await this.daFuori(o); }
+    if (da !== 'app') { if (o && typeof o === 'object') await this.daFuori(o); }
   }
   webSocketClose(ws, c) { try { ws.close(c === 1005 || c === 1006 ? 1000 : c); } catch { /* già chiuso */ } this.volo?.delete(ws); this.presenze(); if (/occhio|guarda/.test(this.ctx.getTags(ws)[0])) this.occhio(); }
   webSocketError(ws) { this.volo?.delete(ws); this.presenze(); this.occhio(); }

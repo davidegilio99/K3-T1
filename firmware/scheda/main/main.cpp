@@ -42,7 +42,7 @@ static void vita(void *) {
 
 // ---- presa USB: installazione, regolazione dei servo e prove. Una riga JSON per volta
 static bool pezzi[4]; // schermo, audio, corpo, espansore
-static void stato() { printf("K3> {\"t\":\"stato\",\"v\":\"%s\",\"rete\":%d,\"app\":%d,\"schermo\":%d,\"audio\":%d,\"corpo\":%d,\"espansore\":%d,\"fps\":%d,\"mic\":%.4f,\"vicino\":%d,\"zeroG\":%d,\"zeroI\":%d,\"libera\":%u,\"libera2\":%u}\n", versione(), retiNumero(), inRete(), pezzi[0], pezzi[1], pezzi[2], pezzi[3], immaginiAlSecondo, livelloMic, presenza(600), conf.zeroG, conf.zeroI, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM)); }
+static void stato() { printf("K3> {\"t\":\"stato\",\"v\":\"%s\",\"rete\":%d,\"app\":%d,\"schermo\":%d,\"audio\":%d,\"corpo\":%d,\"espansore\":%d,\"fps\":%d,\"mic\":%.4f,\"vicino\":%d,\"zeroG\":%d,\"zeroI\":%d,\"versoG\":%d,\"versoI\":%d,\"gira180\":%d,\"libera\":%u,\"libera2\":%u}\n", versione(), retiNumero(), inRete(), pezzi[0], pezzi[1], pezzi[2], pezzi[3], immaginiAlSecondo, livelloMic, presenza(600), conf.zeroG, conf.zeroI, conf.versoG, conf.versoI, conf.gira180, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM)); }
 bool usbRiga(const char *r) {
   cJSON *o = cJSON_Parse(r); if (!cJSON_IsObject(o)) { cJSON_Delete(o); return false; } auto S = [&](const char *k) { cJSON *v = cJSON_GetObjectItem(o, k); return cJSON_IsString(v) ? v->valuestring : nullptr; }; auto N = [&](const char *k, int &d) { cJSON *v = cJSON_GetObjectItem(o, k); if (cJSON_IsNumber(v)) d = v->valueint; }; const char *t = S("t"); if (!t) t = "";
   if (!strcmp(t, "stato")) stato();

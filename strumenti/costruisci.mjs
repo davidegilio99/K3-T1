@@ -30,6 +30,7 @@ writeFileSync('app/schermate.gen.js', `// File generato da schermate.html: non m
 mkdirSync('public/font', { recursive: true });
 for (const [f, pesi] of [['oxanium', [500, 600, 700]], ['saira-semi-condensed', [400, 500, 600]]]) for (const p of pesi) copyFileSync(`node_modules/@fontsource/${f}/files/${f}-latin-${p}-normal.woff2`, `public/font/${f}-${p}.woff2`);
 await build({ entryPoints: ['app/logica.js'], bundle: true, minify: true, format: 'esm', target: 'es2021', outfile: 'public/app.js', legalComments: 'none' });
+await build({ entryPoints: ['app/installa.js'], bundle: true, minify: true, format: 'esm', target: 'es2022', outfile: 'public/installa.js', legalComments: 'none' });
 copyFileSync('app/stile.css', 'public/stile.css');
 // la versione cambia solo se cambia il contenuto: così il telefono scarica solo le novità
 const file = ['app.js', 'stile.css', 'k3.wasm', 'index.html', 'manifest.webmanifest', ...readdirSync('public/img').map((f) => 'img/' + f), ...readdirSync('public/font').map((f) => 'font/' + f)].sort();
