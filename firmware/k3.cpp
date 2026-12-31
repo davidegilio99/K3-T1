@@ -49,7 +49,7 @@ static int parId(const char *s) { for (int i = 0; i < nPar; i++) if (!strcmp(s, 
 
 // ---------------------------------------------------------------- configurazione
 enum { PURO, METALLICO, RUVIDO, FISCHIO, DROIDE };
-static struct { int timbro; float tono, vel, vol, chiac, sonno; uint32_t col; bool fifone, brontolone, affettuoso; float occhi, vita; bool sott; } cfg = {DROIDE, 0, 1, .7f, 3, 5, 0xd9c65a, false, false, false, 47, 6, true}; // occhi: altezza dei tuoi sopra il piano, cm. vita: quanto si muove da solo, 0-10
+static struct { int timbro; float tono, vel, vol, chiac, sonno; uint32_t col; bool fifone, brontolone, affettuoso; float occhi, vita; bool sott; float led; } cfg = {DROIDE, 0, 1, .7f, 3, 5, 0xd9c65a, false, false, false, 47, 6, true, 6}; // occhi: altezza dei tuoi sopra il piano, cm. vita: quanto si muove da solo, 0-10
 
 // ---------------------------------------------------------------- messaggi verso il Mac
 static char coda[24][220]; static int qa = 0, qb = 0;
@@ -60,6 +60,7 @@ const char *k3_msg(void) { if (qa == qb) return ""; const char *s = coda[qa]; qa
 // una frase diventa una lista di punti (tempo, altezza) divisi in tratti; k3_audio la suona
 struct Punto { float t, p; }; struct Tratto { int a, n; char v; unsigned s; }; // v voce, s seme: la stessa parola fa sempre gli stessi salti
 static Punto PT[640]; static Tratto TR[200]; static int nP = 0, nT = 0;
+static double festaFino = 0; static float altVoce = 0; // altVoce: altezza del suono in questo momento, 0..1
 static double vt = 0; static int vi = 0; static bool parla = false, orecchie = false; static double orecchieFino = 0; static float fraseLen = 0, vSemi = 0, vVel = 1, livOut = 0;
 static double fineParla = -9999;
 static void tratto(char v = 'f', unsigned s = 1) { if (nT < 200) TR[nT++] = {nP, 0, v, s}; }
@@ -144,7 +145,7 @@ void k3_audio(int16_t *out, int n, int freq) {
         const Tratto &T = TR[vi]; const Punto *p = PT + T.a; int m = T.n; float t = (float)vt;
         if (t >= p[0].t) {
           bool capo = ult != vi; if (capo) { legato = ult == vi - 1 && vi && t - PT[TR[vi - 1].a + TR[vi - 1].n - 1].t < 75; ult = vi; ph = pm = p2 = p3 = 0; env = 0; tv = 0; passo = -1; cont = 1; salto = 1; }
-          if (!(i & 15) || capo) { int j = 0; while (j < m - 2 && t > p[j + 1].t) j++; float q = p[0].p; if (m > 1) q = mix(p[j].p, p[j + 1].p, clampf((t - p[j].t) / fmaxf(p[j + 1].t - p[j].t, 1), 0, 1)); inc = baseHz * exp2f(q / 25 + vSemi / 12); if (capo && !(corr > 0 && legato && (T.v == 'v' || prec == 'v'))) corr = inc; if (capo) prec = T.v; }
+          if (!(i & 15) || capo) { int j = 0; while (j < m - 2 && t > p[j + 1].t) j++; float q = p[0].p; if (m > 1) q = mix(p[j].p, p[j + 1].p, clampf((t - p[j].t) / fmaxf(p[j + 1].t - p[j].t, 1), 0, 1)); inc = baseHz * exp2f(q / 25 + vSemi / 12); altVoce = q / 100; if (capo && !(corr > 0 && legato && (T.v == 'v' || prec == 'v'))) corr = inc; if (capo) prec = T.v; }
           corr += (inc - corr) * clampf(dt / (legato && T.v == 'v' && tv < 90 ? 26 : 12), 0, 1); tv += dt; // l'altezza scivola: le curve restano tonde
           float hz = corr, fine = p[m - 1].t, g = clampf(t > fine ? 1 - (t - fine) / 26 : 1, 0, 1);
           switch (T.v) {
@@ -206,6 +207,7 @@ static void muovi(const char *m) {
   const Gesto *p = nullptr; for (const Gesto &x : GES) if (!strcmp(m, x.n)) p = &x; if (!p) return;
   bool lento = p >= GES + 11; nM = 0; tieniFino = 0; float b = clampf(tg, -70, 70), k = lento ? .8f + rnd() * .35f : clampf((.6f + rnd() * .5f) * forza, .45f, 1.3f), v = p->lato && rnd() < .5f ? -1 : 1, q = (lento ? .9f : .95f) + rnd() * .25f; int n = p->q; if (n > 3 && !lento && rnd() < .4f) n -= 2;
   if (!strcmp(m, "dubbio")) latoDubbio = v;
+  if (!strcmp(m, "balla")) festaFino = now + 2600;
   for (int i = 0; i < n; i++) mossa(b + p->p[i][0] * k * v, base + p->p[i][1] * k, p->p[i][2] * q, lento && p->p[i][2] > 500);
 }
 
@@ -445,7 +447,7 @@ void k3_cmd(const char *j) {
     if (str(j, "colore", s, sizeof s) && *s == '#') cfg.col = (uint32_t)strtoul(s + 1, nullptr, 16);
     if (str(j, "toni", s, sizeof s)) { tono = *s == '#' && strlen(s) >= 15 && s[8] == '#'; if (tono) { tonP = (uint32_t)strtoul(s + 1, nullptr, 16) & 0xffffff; tonA = (uint32_t)strtoul(s + 9, nullptr, 16) & 0xffffff; } } // "#profondo #acceso", oppure "" per i colori di serie
     if (str(j, "indole", s, sizeof s)) { cfg.fifone = !strcmp(s, "fifone"); cfg.brontolone = !strcmp(s, "brontolone"); cfg.affettuoso = !strcmp(s, "affettuoso"); }
-    cfg.tono = clampf(numr(j, "tono", cfg.tono), -12, 12); cfg.vel = clampf(numr(j, "vel", cfg.vel * 100), 60, 160) / 100; cfg.vol = clampf(numr(j, "vol", cfg.vol * 100), 0, 100) / 100; cfg.chiac = clampf(numr(j, "chiac", cfg.chiac), 0, 10); cfg.sonno = clampf(numr(j, "sonno", cfg.sonno), 1, 30); cfg.occhi = clampf(numr(j, "occhi", cfg.occhi), 20, 90); cfg.vita = clampf(numr(j, "vita", cfg.vita), 0, 10); cfg.sott = numr(j, "sott", cfg.sott) > 0;
+    cfg.tono = clampf(numr(j, "tono", cfg.tono), -12, 12); cfg.vel = clampf(numr(j, "vel", cfg.vel * 100), 60, 160) / 100; cfg.vol = clampf(numr(j, "vol", cfg.vol * 100), 0, 100) / 100; cfg.chiac = clampf(numr(j, "chiac", cfg.chiac), 0, 10); cfg.sonno = clampf(numr(j, "sonno", cfg.sonno), 1, 30); cfg.occhi = clampf(numr(j, "occhi", cfg.occhi), 20, 90); cfg.vita = clampf(numr(j, "vita", cfg.vita), 0, 10); cfg.sott = numr(j, "sott", cfg.sott) > 0; cfg.led = clampf(numr(j, "led", cfg.led), 0, 10);
   }
 }
 
@@ -973,6 +975,35 @@ int k3_due(void) { return stile > 5 && (vista == V_OCCHI || vista == V_PENSA || 
 uint32_t k3_colore(int riga, int v, int w) { // unisce guscio (v) e fibre (w)
   if (stile > 8) { float a = v / 255.f, m = clampf(a * 1.7f, 0, 1), k = clampf((a - .38f) * 1.7f, 0, 1), b = clampf((a - .86f) * 4, 0, 1) * .5f, l = riga & 1 ? .95f : 1; static const float F0[3] = {5, 7, 12}; int c[3]; for (int i = 0; i < 3; i++) c[i] = (int)(mix(mix(mix(tono ? 4 + cR[i] * .035f : F0[i], cR[i], m), cR[3 + i], k), 255, b) * l); return (uint32_t)(c[0] << 16 | c[1] << 8 | c[2]); }
   float a = v / 255.f, b = w / 255.f, l = riga & 1 ? .94f : 1, k = a * a * a * a, h = clampf((b - .55f) * 2.2f, 0, 1), m = b * (1.15f - .15f * b); int r = (int)(fminf(255, 6 + a * 66 + k * 165 + m * calR) * l), g = (int)(fminf(255, 8 + a * 172 + k * 74 + m * calG * (.72f + .3f * b) + h * 46) * l), z = (int)(fminf(255, 13 + a * 222 + k * 20 + m * calB * .85f + h * 48) * l); return (uint32_t)(r << 16 | g << 8 | z);
+}
+// ---------------------------------------------------------------- luci sul petto
+// Sette LED sulla scheda audio, rivolti in avanti. Quattro escono dalle fessure della colonna nera, tre schiariscono il bianco lì accanto.
+static float ALT[K3_LED] = {0, .33f, .67f, 1, .12f, .5f, .88f}; // altezza sul petto, 0 in alto
+uint8_t *k3_luci(void) {
+  static uint8_t fuori[K3_LED * 3]; static float L[K3_LED], C[3]; static double prima = 0; const float dt = clampf((float)(now - prima), 0, 100), s = (float)fmod(now / 1000, 4096); prima = now;
+  float v[K3_LED], sale = 45, scende = 130; uint32_t c = k3_due() ? (stile > 8 ? (uint32_t)((int)mix(cR[0], cR[3], .5f) << 16 | (int)mix(cR[1], cR[4], .5f) << 8 | (int)mix(cR[2], cR[5], .5f)) : (uint32_t)((int)calR << 16 | (int)calG << 8 | (int)calB)) : tintaVista(); bool arco7 = false; // lo stesso colore che ha lo schermo
+  auto colonna = [&](float liv) { for (int i = 0; i < K3_LED; i++) v[i] = i < 4 ? clampf(liv * 4.4f - (3 - i), .03f, 1) : clampf(liv * 1.2f, .03f, 1) * .6f; }; // si riempie dal basso
+  if (vista == V_AVVIO) { float t = (float)(now - vDa) / 1000; for (int i = 0; i < K3_LED; i++) v[i] = clampf((t - .25f - (1 - ALT[i]) * .9f) * 4, 0, 1) * (t > 1.9f ? .45f : 1); }
+  else if (dorme) { float b = .5f - .5f * cosf(s * PI2 / 5.6f); for (int i = 0; i < K3_LED; i++) v[i] = i < 4 ? .02f + .13f * b * b * (1 - .5f * fabsf(ALT[i] - .5f)) : 0; scende = 400; } // un respiro ogni 5-6 secondi
+  else if (vista == V_FINE) { bool su = fmodf(s * 2.6f, 1) < .5f; for (int i = 0; i < K3_LED; i++) v[i] = (i < 4 ? (i & 1) == su : su) ? 1 : .06f; scende = 60; } // tempo scaduto: si alternano
+  else if (vista == V_CUORE) { float q = fmodf((float)((now - vDa) / 1000) * 1.15f, 1), b = expf(-q * 7) + .65f * (q > .22f ? expf(-(q - .22f) * 7) : 0); for (int i = 0; i < K3_LED; i++) v[i] = .12f + .88f * clampf(b, 0, 1); scende = 70; } // batte insieme al cuore sullo schermo
+  else if (now - colpoDa < 420) { float q = (float)(now - colpoDa); for (float &x : v) x = q < 90 ? 1 : .05f; c = 0xffffff; sale = 15; scende = 110; } // un lampo solo. Nessun programma lampeggia più di tre volte al secondo: chi soffre di epilessia fotosensibile può star male
+  else if (now < festaFino && EMO[emo].v > .2f) { arco7 = true; for (int i = 0; i < K3_LED; i++) v[i] = .45f + .55f * clampf(sinf(s * 9 - ALT[i] * 5), 0, 1); }
+  else if (vista == V_SCHEDA && SK.tono == 2) { float q = fmodf(s * 1.1f, 1); bool su = q < .12f || (q > .24f && q < .36f); for (float &x : v) x = su ? 1 : .08f; scende = 60; } // avviso urgente: due lampi
+  else if (vista == V_ASCOLTA) { colonna(mic.vero ? clampf(mic.liv * 1.5f, 0, 1) : .25f + .5f * onda(s * 5) * onda(s * 1.7f)); sale = 30; }
+  else if (vista == V_PENSA) { float p = .5f - .5f * cosf(s * 4.4f); for (int i = 0; i < K3_LED; i++) { float d = (ALT[i] - p) * 3.2f; v[i] = .05f + .95f * expf(-d * d) * (i < 4 ? 1 : .35f); } } // una luce che va su e giù
+  else if (parla) { colonna(livOut > .06f ? .22f + clampf((altVoce - .3f) / .6f, 0, 1) * .8f : .05f); sale = 22; scende = 90; } // la colonna segue la melodia: più acuto, più in alto
+  else if (vista == V_TIMER) { float r = timerB > timerA ? clampf((float)((timerB - now) / (timerB - timerA)), 0, 1) : 0; bool ult = timerB - now < 10000; for (int i = 0; i < K3_LED; i++) v[i] = i < 4 ? clampf(r * 4 - (3 - i), .03f, 1) * (.55f + .1f * sinf(s * 3)) : 0; if (ult) for (float &x : v) x = fmodf(s, 1) < .35f ? .9f : .05f; } // si spengono dall'alto man mano che il tempo passa
+  else if (vista == V_RADAR) { float p = fmodf(s * .8f, 1.3f); for (int i = 0; i < K3_LED; i++) { float d = (1 - ALT[i] - p) * 4; v[i] = .06f + .8f * expf(-d * d); } }
+  else if (vista == V_LUCE || luce) { for (float &x : v) x = 1; }
+  else { // a riposo: un respiro, e ogni tanto una luce cambia da sola, più spesso se è agitato
+    float b = .5f - .5f * cosf(s * PI2 / 4.2f), a = agita(); for (int i = 0; i < K3_LED; i++) { int k = (int)(s * (.55f + a * 2.2f) + i * .37f); float d = caso(k * 13 + i * 7 + 5); v[i] = (i < 4 ? .13f : .05f) + .12f * b + (i < 4 && d > .74f ? .45f + a * .4f : 0); }
+    if (EMO[emo].v < -.3f) for (float &x : v) x *= .6f; scende = 260; }
+  float cc[3] = {(float)(c >> 16 & 255), (float)(c >> 8 & 255), (float)(c & 255)}, mn = fminf(cc[0], fminf(cc[1], cc[2])), mx = fmaxf(1, fmaxf(cc[0], fmaxf(cc[1], cc[2]))); // i LED sbiancano i colori tenui: qui si rafforzano
+  for (int i = 0; i < 3; i++) { float x = mx - mn < 24 ? 1 : (cc[i] - mn * .82f) / (mx - mn * .82f); C[i] = mix(C[i], x * x * 255, clampf(dt / 160, 0, 1)); }
+  float g = powf(cfg.led / 10, 1.6f) * (hh >= 23 || (hh >= 0 && hh < 7) ? .45f : 1), somma = 0, px[K3_LED][3]; // di notte più basse
+  for (int i = 0; i < K3_LED; i++) { L[i] = mix(L[i], clampf(v[i], 0, 1), clampf(dt / (v[i] > L[i] ? sale : scende), 0, 1)); float l = L[i] * L[i] * g; for (int k = 0; k < 3; k++) { px[i][k] = l * (arco7 ? 127 + 127 * sinf(s * 2.4f + i * .9f + k * 2.094f) : C[k]); somma += px[i][k]; } }
+  float freno = somma > 1900 ? 1900 / somma : 1; for (int i = 0; i < K3_LED * 3; i++) fuori[i] = (uint8_t)clampf(px[i / 3][i % 3] * freno, 0, 255); return fuori; // il freno tiene la corrente sotto circa 150 mA
 }
 static void vSotto() { // la traduzione di quello che sta dicendo, in basso. Dove c'è già una frase scritta non serve
   static float a = 0; static double prima = 0; if (parla) SO.fine = now + 1300; float dt = clampf((float)(now - prima), 0, 100); prima = now;

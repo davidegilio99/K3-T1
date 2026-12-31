@@ -36,5 +36,7 @@ K3_API int k3_parla(void);                        // 1 se sta emettendo suoni
 K3_API float k3_gira(void);                       // servo: gradi, + = destra del droide
 K3_API float k3_inclina(void);                    // servo: gradi, + = in su, da -K3_GIU a K3_SU. Già morbido: mandarlo al servo com'è, almeno 50 volte al secondo
 K3_API int k3_luce(void);
+enum { K3_LED = 7 };
+K3_API uint8_t *k3_luci(void);                    // 7 LED, rosso verde blu. 0-3: i quattro dietro la colonna del petto, dall'alto in basso; 4-6: quelli a destra, dall'alto in basso. Chiamare 30-60 volte al secondo
 K3_API float k3_stato(int quale);                 // 0 umore -1..1, 1 energia 0..1, 2 confidenza 0..1, 3 offeso 0/1
 K3_API const char *k3_msg(void);                  // prossimo messaggio per il Mac, "" se non ce ne sono
