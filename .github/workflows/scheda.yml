@@ -37,7 +37,7 @@ jobs:
           (cd /tmp/prova && esptool.py --chip esp32s3 merge_bin --fill-flash-size 16MB -o tutto.bin @flash_args > /dev/null)
           timeout 420 qemu-system-xtensa -nographic -no-reboot -machine esp32s3 -m 8M -global driver=ssi_psram,property=is_octal,value=true -drive file=/tmp/prova/tutto.bin,if=mtd,format=raw -serial file:/tmp/q.txt -monitor none > /tmp/qe.txt 2>&1 &
           Q=$!; for i in $(seq 1 80); do sleep 5; grep -qE "PROVA FINITA|Guru|abort\(|rst:0x.*rst:0x" /tmp/q.txt 2>/dev/null && break; kill -0 $Q 2>/dev/null || break; done; kill $Q 2>/dev/null || true
-          tail -c 3500 /tmp/q.txt || true; tail -5 /tmp/qe.txt || true; echo "::notice::$((grep -a . /tmp/q.txt | grep -avE 'load:|mode:|entry|I \(.*(boot|esp_image)' | head -40; grep -a PROVA /tmp/q.txt) | tr -d '\r' | tr '\n' ';' | cut -c1-3000)"
+          tail -c 3500 /tmp/q.txt || true; tail -5 /tmp/qe.txt || true; echo "::notice::$((grep -a . /tmp/q.txt | grep -avE 'load:|mode:|entry|I \(.*(boot|esp_image)' | grep -aE 'Guru|abort|Backtrace|assert|^E ' | head -12; grep -a PROVA /tmp/q.txt) | tr -d '\r' | tr '\n' ';' | cut -c1-3000)"
           grep -q "PROVA FINITA" /tmp/q.txt
       - name: Pubblica
         if: github.ref == 'refs/heads/main'
