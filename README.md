@@ -85,7 +85,7 @@ Gesti nuovi, da usare con `{"t":"testa","mossa":"..."}`: `dubbio`, `riflette`, `
 - Prima volta: cavo USB-C dati, Chrome o Edge su computer, pagina `/installa` dell'app. Carica il programma, scrive Wi-Fi e chiave nella scheda, prova i pezzi e regola il centro dei servo.
 - Poi: app, Impostazioni, Rete, Aggiorna K3. Ci sono due copie del programma: se quella nuova non si collega entro 5 minuti torna la precedente.
 - Senza una rete nota K3 apre la sua (`K3-T1`, password sullo schermo): da lì, su `192.168.4.1`, si sceglie il Wi-Fi. Ricorda le ultime sei reti.
-- Ascolto: pulsante nell'app, tasto centrale della scheda, oppure a voce (spento di serie). A voce registra solo se il radar vede qualcuno entro 2,5 metri e manda la frase a `/api/ascolta?chiamato`, che la scarta senza salvarla se non contiene «K3» (`chiamaK3`); dopo una risposta, per 15 secondi il nome non serve.
+- Ascolto: sempre acceso (si spegne in Impostazioni, Rete). La scheda manda ogni frase sul filo mentre viene detta: `{"t":"voce","chiamato":1}`, pezzi binari PCM mono 16 kHz, `{"t":"voce","fine":1}`. Il server la trascrive e la scarta senza salvarla se non contiene uno dei nomi scelti in Impostazioni, Carattere (`app/nomi.js`); dopo una risposta, per 20 secondi il nome non serve. Riceve i comandi pronti e poi `{"t":"inteso"}`. A comando: pulsante nell'app o tasto centrale della scheda.
 - Appena collegata la scheda manda `{"t":"sono","v":"versione"}` e riceve aspetto, parole insegnate e timer, anche con l'app chiusa.
 - Presa USB, una riga JSON per volta: `{"t":"stato"}`, `{"t":"installa",...}`, `{"t":"regola","zeroG":..,"zeroI":..,"versoG":..,"versoI":..,"versoR":..,"usGrado":..,"gira180":..}` e tutti i comandi di `k3_cmd`.
 

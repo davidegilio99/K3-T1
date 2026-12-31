@@ -7,6 +7,7 @@ import { guarda, guardaIniziale, valoriGuarda } from './guarda.js';
 import { SFONDI, DETTAGLI, TEMA, tavolozza, colora, ARMONIE, toniDi } from './colori.js';
 import { PAR } from './parole.js';
 import { orecchio, valoriOrecchio, conVoce } from './orecchio.js';
+import { NOMI, pulisciNome } from './nomi.js';
 import { svago, svagoIniziale, valoriSvago } from './svago.js';
 
 const EMO = { neutro: { n: 'Neutro', f: 'È tranquillo.' }, felice: { n: 'Felice', f: 'È felice.' }, curioso: { n: 'Curioso', f: 'È curioso.' }, triste: { n: 'Triste', f: 'È triste.' }, arrabbiato: { n: 'Arrabbiato', f: 'È arrabbiato.' }, sorpreso: { n: 'Sorpreso', f: 'È sorpreso.' }, assonnato: { n: 'Assonnato', f: 'Ha sonno.' }, pensieroso: { n: 'Pensieroso', f: 'Sta pensando.' }, confuso: { n: 'Confuso', f: 'È confuso.' }, innamorato: { n: 'Innamorato', f: 'Ti vuole bene.' }, furbo: { n: 'Furbo', f: 'Fa il furbo.' }, entusiasta: { n: 'Entusiasta', f: 'È entusiasta.' }, spaventato: { n: 'Spaventato', f: 'Ha paura.' }, stordito: { n: 'Stordito', f: 'Gli gira la testa.' }, annoiato: { n: 'Annoiato', f: 'Si annoia.' }, commosso: { n: 'Commosso', f: 'È commosso.' }, offeso: { n: 'Offeso', f: 'È offeso.' }, divertito: { n: 'Divertito', f: 'Si diverte.' } };
@@ -38,7 +39,7 @@ const fermo = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-re
 const BLU = 'var(--vivo)', SU = 'var(--su)', LUCE = 'var(--luce)', ANELLO = 'inset 0 0 0 2px var(--anello)', FILO = 'inset 0 0 0 1px var(--filo)', NO = 'none';
 const oggi = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }, giornoDi = (q) => { const d = new Date(q); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
 // quello che resta salvato: si scrive subito sul telefono e poi nel database
-const SALVATI = ['tema', 'toni', 'stile', 'eye', 'indole', 'timbro', 'voceN', 'sott', 'persone', 'reg', 'extra', 'mem', 'log', 'conta', 'giorno', 'dalle', 'tMin', 'cuore', 'audio', 'fuso', ...MIEI];
+const SALVATI = ['tema', 'toni', 'stile', 'eye', 'indole', 'timbro', 'voceN', 'sott', 'persone', 'reg', 'extra', 'mem', 'log', 'conta', 'giorno', 'dalle', 'tMin', 'cuore', 'audio', 'fuso', 'nomi', ...MIEI];
 const IO = Math.random().toString(36).slice(2);
 const chiedi = async (via, metodo = 'GET', dati) => {
   let r; try { r = await fetch('/api/' + via, { method: metodo, headers: dati ? { 'content-type': 'application/json' } : {}, body: dati && JSON.stringify(dati) }); } catch (e) { throw Object.assign(Error('Sei senza rete: riprova tra poco'), { stato: 0 }); }
@@ -56,7 +57,7 @@ const misura = () => {
 };
 class App extends Component {
   state = { tab: null, sez: 'occhi', emo: null, eye: '#8fc48c', dorme: false, u: null, inc: null, tMin: 10, adesso: Date.now(), fuso: Intl.DateTimeFormat().resolvedOptions().timeZone, ...INIZIO, ...PENSIERO, ...svagoIniziale, ...guardaIniziale, testo: '', suona: '', ult: ['ciao'], stile: 'plancia', tema: TEMA, toni: 'serie', vu: 0, vn: 0, stat: null, pronto: false, scambio: { io: '', testo: '' }, dia: [], conta: { saluti: 0, carezze: 0, parole: 0 }, giorno: '', dalle: '', indole: 'Curioso', timbro: 'Droide', voceN: 0, sott: true, persone: [], perN: '', perT: 'bambino', penna: 'f', fisSu: '', reg: { tono: 0, vel: 100, vol: 70, chiac: 3, sonno: 5 }, extra: {}, nome: '', strokes: [], lezione: '', mem: [], log: [], cuore: null, audio: { on: true, sil: true }, mod: null, quando: '', punto: null, giornoVis: 0, voceVis: '', appunto: '', frase: [], nodo: '', pers: { u: 0, d: 1.2 }, modLez: -1,
-    vNuova: '', agg: '', dentro: false, creato: true, codiceServe: false, email: '', pw: '', codice: '', avviso: '', occupato: false, chi: { k3: false, mac: false }, chiave: '', cambiaPw: false, pwVecchia: '', pwNuova: '', mis: misura() };
+    nomi: NOMI, nomeN: '', vNuova: '', agg: '', dentro: false, creato: true, codiceServe: false, email: '', pw: '', codice: '', avviso: '', occupato: false, chi: { k3: false, mac: false }, chiave: '', cambiaPw: false, pwVecchia: '', pwNuova: '', mis: misura() };
   chiedi = chiedi; giroCasa = 0; lista = [];
   F = { u: 0, n: 0 }; K = null; vivo = false; inviato = ''; chiesto = 0; coda = 0;
   // la scritta accanto allo schermo: numeri e simboli che diventano lettere, a ogni cambio
@@ -120,7 +121,7 @@ class App extends Component {
   // ---- il filo con K3 e il Mac
   collega() {
     if (this.ws || !this.state.dentro) return; const w = this.ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/api/filo'); const vita = setInterval(() => { if (w.readyState === 1) w.send('ping'); }, 30000);
-    w.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.t === 'chi') { const nuovo = m.k3 && !this.state.chi.k3; this.setState({ chi: { k3: !!m.k3, mac: !!m.mac, occhio: !!m.occhio, v: m.v || '', orecchie: !!m.orecchie }, ...(nuovo && { agg: '' }) }, () => { if (nuovo && this.state.pronto) this.versoK3(); }); } else if (m.t === 'aggiornato') this.setState({ agg: m.ok ? 'riavvio' : 'no' }); else if (m.t === 'guardato') { if (this.K) this.K.k3_cmd(this.metti(e.data)); } else if (m.t === 'cambiato') { if (m.da !== IO) this.scarica(); } else if (m.t === 'avviso') this.arrivaAvviso(m); else if (m.t === 'stimolo' && /^(arriva|bentornato)$/.test(m.n)) this.visto(); else if (this.state.chi.k3) this.daK3(m); };
+    w.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.t === 'chi') { const nuovo = m.k3 && !this.state.chi.k3; this.setState({ chi: { k3: !!m.k3, mac: !!m.mac, occhio: !!m.occhio, v: m.v || '', orecchie: !!m.orecchie, tempi: m.tempi || null }, ...(nuovo && { agg: '' }) }, () => { if (nuovo && this.state.pronto) this.versoK3(); }); } else if (m.t === 'aggiornato') this.setState({ agg: m.ok ? 'riavvio' : 'no' }); else if (m.t === 'guardato') { if (this.K) this.K.k3_cmd(this.metti(e.data)); } else if (m.t === 'cambiato') { if (m.da !== IO) this.scarica(); } else if (m.t === 'avviso') this.arrivaAvviso(m); else if (m.t === 'stimolo' && /^(arriva|bentornato)$/.test(m.n)) this.visto(); else if (this.state.chi.k3) this.daK3(m); };
     w.onclose = () => { clearInterval(vita); if (this.ws === w) this.ws = null; this.setState({ chi: { k3: false, mac: false } }); clearTimeout(this.tW); this.tW = setTimeout(() => { if (!document.hidden) this.collega(); }, 5000); };
   }
   // ---- il firmware di K3-T1, lo stesso della scheda
@@ -170,7 +171,9 @@ class App extends Component {
   droide(S, k3) { // Impostazioni, Rete: versione, aggiornamento e ascolto del droide vero
     const v = S.chi.v, serve = k3 && S.vNuova && v && S.vNuova !== v, on = !!S.chi.orecchie;
     return { drSi: k3, drNo: !k3, drTxt: S.agg === 'va' ? 'Si sta aggiornando: non staccarlo.' : S.agg === 'riavvio' ? 'Aggiornato, si sta riavviando.' : S.agg === 'no' ? 'L’aggiornamento non è riuscito: K3 è rimasto com’era.' : serve ? 'C’è una versione nuova.' : k3 ? 'È aggiornato.' : '', drV: v ? 'Versione ' + v : '', drAgg: serve && S.agg !== 'va' && S.agg !== 'riavvio', drGo: () => { if (this.ws?.readyState !== 1) return; this.ws.send('{"t":"aggiorna"}'); this.setState({ agg: 'va' }); },
-      drA: [{ n: 'Ascolta quando lo chiami', x: on ? 'Acceso' : 'Spento', on, bg: on ? 'var(--acc)' : 'var(--carta)', c: on ? SU : 'var(--t2)', ring: on ? ANELLO : FILO, go: () => { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ t: 'orecchie', on: on ? 0 : 1 })); } }], drAsc: () => { if (this.ws?.readyState === 1) this.ws.send('{"t":"ascoltami"}'); }, drUrl: location.host + '/installa' };
+      drA: [{ n: 'Ascolta sempre', x: on ? 'Acceso' : 'Spento', on, bg: on ? 'var(--acc)' : 'var(--carta)', c: on ? SU : 'var(--t2)', ring: on ? ANELLO : FILO, go: () => { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ t: 'orecchie', on: on ? 0 : 1 })); } }], drAsc: () => { if (this.ws?.readyState === 1) this.ws.send('{"t":"ascoltami"}'); }, drUrl: location.host + '/installa',
+      tempi: S.chi.tempi ? 'Ultima frase a voce: capita in ' + (S.chi.tempi.voce / 1000).toFixed(1).replace('.', ',') + ' secondi, risposta pronta dopo altri ' + (S.chi.tempi.pensa / 1000).toFixed(1).replace('.', ',') + '.' : '',
+      nomiL: S.nomi.map((n) => ({ n: 'Ehi ' + n, solo: n === 'K3', via: () => this.setState((s) => ({ nomi: s.nomi.filter((x) => x !== n) })) })), nomeN: S.nomeN, setNomeN: (e) => this.setState({ nomeN: e.target.value }), nomeAgg: (e) => { e.preventDefault(); const n = pulisciNome(S.nomeN).replace(/^\p{L}/u, (c) => c.toUpperCase()); if (n.length < 2) return this.setState({ avviso: 'Scrivi un nome di almeno due lettere.' }); this.setState((s) => ({ avviso: '', nomeN: '', nomi: [...s.nomi.filter((x) => x.toLowerCase() !== n.toLowerCase()), n].slice(-8) })); this.fw({ t: 'suono', frase: ['si', 'felice'] }); } };
   }
   daK3(m) {
     const mio = Date.now() - this.chiesto < 7000;

@@ -32,6 +32,7 @@ static int intero(cJSON *o, const char *k, int d) { cJSON *v = cJSON_GetObjectIt
 static void arriva(const char *t) {
   cJSON *o = cJSON_Parse(t); const char *k = o ? campo(o, "t") : "";
   if (!strcmp(k, "aggiorna")) aggiorna(); else if (!strcmp(k, "ascoltami")) ascoltaAdesso(); else if (!strcmp(k, "orecchie")) { conf.voce = intero(o, "on", 0) > 0; memoriaSalva(); }
+  else if (!strcmp(k, "inteso")) inDialogo();
   else if (*k && strcmp(k, "chi") && strcmp(k, "cambiato") && strcmp(k, "avviso") && strcmp(k, "casa")) comanda(t);
   cJSON_Delete(o);
 }
@@ -47,23 +48,8 @@ static void filoApri() {
   filo = esp_websocket_client_init(&c); if (!filo) return; esp_websocket_register_events(filo, WEBSOCKET_EVENT_ANY, sulFilo, nullptr); esp_websocket_client_start(filo);
 }
 
-// ---- voce al cervello: WAV mono a 16 kHz, la risposta contiene i comandi già pronti
-void inviaVoce(const int16_t *pcm, int n, bool chiamato) {
-  if (!inRete()) { if (!chiamato) scritta("Non sono in rete", 3500); return; } if (!chiamato) comanda("{\"t\":\"pensa\",\"on\":1}");
-  char u[140], a[110]; snprintf(u, sizeof u, "https://%s/api/ascolta%s", conf.server, chiamato ? "?chiamato" : ""); snprintf(a, sizeof a, "Bearer %s", conf.chiave);
-  esp_http_client_config_t c = {}; c.url = u; c.method = HTTP_METHOD_POST; c.crt_bundle_attach = esp_crt_bundle_attach; c.timeout_ms = 60000; c.buffer_size = 2048; c.buffer_size_tx = 2048; esp_http_client_handle_t h = esp_http_client_init(&c); if (!h) return;
-  esp_http_client_set_header(h, "Authorization", a); esp_http_client_set_header(h, "Content-Type", "audio/wav"); uint32_t dati = (uint32_t)n * 2, t[11] = {0x46464952, 36 + dati, 0x45564157, 0x20746d66, 16, 0x00010001, 16000, 32000, 0x00100002, 0x61746164, dati};
-  bool ok = false; if (esp_http_client_open(h, (int)(44 + dati)) == ESP_OK && esp_http_client_write(h, (const char *)t, 44) == 44) {
-    uint32_t p = 0; while (p < dati) { int k = esp_http_client_write(h, (const char *)pcm + p, (int)(dati - p > 4096 ? 4096 : dati - p)); if (k <= 0) break; p += k; }
-    if (p == dati && esp_http_client_fetch_headers(h) >= 0) {
-      const int MAX = 48000; char *r = (char *)heap_caps_malloc(MAX + 1, MALLOC_CAP_SPIRAM); int m = 0, k; while (r && m < MAX && (k = esp_http_client_read(h, r + m, MAX - m)) > 0) m += k; int stato = esp_http_client_get_status_code(h);
-      if (r) { r[m] = 0; cJSON *o = cJSON_Parse(r); cJSON *fw = o ? cJSON_GetObjectItem(o, "fw") : nullptr, *x;
-        if (stato == 200 && cJSON_IsArray(fw)) { ok = true; cJSON_ArrayForEach(x, fw) { char *j = cJSON_PrintUnformatted(x); if (j) { comanda(j); free(j); } } } else if (stato == 200) { ok = true; if (!chiamato) comanda("{\"t\":\"pensa\",\"on\":0}"); } // non era per lui, o non ha sentito parole
-        else if (o && !chiamato) { comanda("{\"t\":\"pensa\",\"on\":0}"); scritta(stato == 401 ? "Chiave da aggiornare" : campo(o, "errore"), 5000); ok = true; } cJSON_Delete(o); free(r); }
-    }
-  }
-  esp_http_client_cleanup(h); if (!ok && !chiamato) { comanda("{\"t\":\"pensa\",\"on\":0}"); comanda("{\"t\":\"testa\",\"mossa\":\"dubbio\"}"); comanda("{\"t\":\"suono\",\"frase\":[\"errore\"]}"); }
-}
+// ---- voce al cervello: PCM mono a 16 kHz, a pezzi, sul filo già aperto. La risposta arriva come comandi già pronti
+bool mandaVoce(const int16_t *p, int n) { return filoSu && filo && esp_websocket_client_send_bin(filo, (const char *)p, n * 2, pdMS_TO_TICKS(1500)) > 0; }
 
 // ---- aggiornamento: si scarica dall'app. Se il programma nuovo non riesce a collegarsi, al riavvio torna quello di prima
 static void aggiornando(void *) {

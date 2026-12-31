@@ -33,7 +33,7 @@ extern const char *avvisoRete;
 static void vita(void *) {
   int64_t prima = esp_timer_get_time(); TickType_t giro = xTaskGetTickCount(); int n = 0; for (;;) {
     vTaskDelayUntil(&giro, pdMS_TO_TICKS(10)); int64_t ora = esp_timer_get_time(); float ms = (ora - prima) / 1000.f; prima = ora; if (ms > 60) ms = 60; char m[230] = "";
-    { Presa p; k3_tick(ms); if (n % 3 == 0) k3_mic(livelloMic * 6 > 1 ? 1 : livelloMic * 6); const char *q = k3_msg(); if (*q) snprintf(m, sizeof m, "%s", q); } corpoPasso(ms); if (*m) manda(m);
+    { Presa p; k3_tick(ms); if (n % 3 == 0) k3_mic(staSentendo ? 0 : livelloMic * 6 > 1 ? 1 : livelloMic * 6); const char *q = k3_msg(); if (*q) snprintf(m, sizeof m, "%s", q); } corpoPasso(ms); if (*m) manda(m);
     if (n % 100 == 0) { time_t t = time(nullptr); if (t > 1700000000) { struct tm l; localtime_r(&t, &l); Presa p; k3_ora(l.tm_hour, l.tm_min, l.tm_sec); } }
     if (n % 4 == 1) luciPasso();
     if (n % 5 == 2) { static bool giu = false; bool g = tasto(EX_TASTO2); if (g && !giu) ascoltaAdesso(); giu = g; }

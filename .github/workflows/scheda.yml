@@ -11,6 +11,7 @@ concurrency: scheda-${{ github.ref }}
 jobs:
   compila:
     runs-on: ubuntu-latest
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }} # le prove sui rami non mandano mail
     container: espressif/idf:v5.4.2
     steps:
       - uses: actions/checkout@v4

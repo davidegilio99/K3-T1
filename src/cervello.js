@@ -95,8 +95,6 @@ export async function descrivi(ai, b) {
   const r = await attesa(ai.run(MODELLI[0], { messages: [{ role: 'user', content: [{ type: 'text', text: 'Sei K3, un droide da scrivania curioso. Questa è la tua vista in questo momento. Di’ in italiano, in una o due frasi brevi, che cosa vedi davvero. Se è buio o sfocato dillo. Non inventare e non dire chi sono le persone.' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + btoa(s) } }] }], max_tokens: 200, temperature: .3, chat_template_kwargs: { enable_thinking: false } }), 25000);
   const t = txt(r?.choices?.[0]?.message?.content ?? r?.response, 400); if (!t) throw Error('risposta vuota'); return t;
 }
-// «K3» come lo scrive il modello quando lo sente: K3, cappa tre, kappa 3, catré, che tre. Vale nelle prime parole o in fondo
-export const chiamaK3 = (t) => { const w = String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' '), N = /(?:^| )(?:k ?3|k ?tre|[kc]a?pp?a ?(?:tre|3)|[kc]at+re|che ?3|chet+re|[kc]e? ?t ?re)(?: |$)/; return N.test(w.slice(0, 5).join(' ')) || N.test(w.slice(-3).join(' ')); };
 // parole che non esistono in italiano ma assomigliano a una che K3 conosce: «sfizzi», «Parvisse», «cappa tre»
 const lontane = (a, b) => { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = q; } return p[b.length]; };
 export function aggiusta(frase, vocab, note) {

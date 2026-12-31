@@ -3,7 +3,7 @@
 #include "nvs.h"
 #include <string.h>
 #include <stdio.h>
-Conf conf = {"", "", 0, 0, 1, 1, 1, 0, 0, 10.5f, {0, 1, 2, 3, 4, 5, 6}};
+Conf conf = {"", "", 0, 0, 1, 1, 1, 1, 0, 10.5f, {0, 1, 2, 3, 4, 5, 6}};
 static nvs_handle_t h; static struct { char n[33], p[65]; } RETI[6]; static int nR = 0;
 void memoriaInizia(void) {
   if (nvs_flash_init() != ESP_OK) { nvs_flash_erase(); nvs_flash_init(); } if (nvs_open("k3", NVS_READWRITE, &h) != ESP_OK) return;

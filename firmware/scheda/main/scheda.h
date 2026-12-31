@@ -19,7 +19,7 @@ struct Presa { Presa() { prendi(); } ~Presa() { lascia(); } };
 void comanda(const char *json);                  // manda un comando al motore
 void scritta(const char *testo, int ms);         // una frase sullo schermo
 // ---- memoria.cpp
-struct Conf { char server[80], chiave[80]; int zeroG, zeroI, versoG, versoI, versoR, voce, gira180; float usGrado; uint8_t led[7]; }; // voce: 1 = ascolta quando lo chiami
+struct Conf { char server[80], chiave[80]; int zeroG, zeroI, versoG, versoI, versoR, voce, gira180; float usGrado; uint8_t led[7]; }; // voce: 1 = ascolta sempre e risponde se lo chiami
 extern Conf conf;
 void memoriaInizia(void); void memoriaSalva(void);
 int retiNumero(void); bool rete(int i, char *nome, size_t n, char *pass, size_t m); void reteAggiungi(const char *nome, const char *pass);
@@ -29,8 +29,9 @@ bool schermoInizia(void); bool audioInizia(void); bool corpoInizia(void); void r
 bool usbRiga(const char *riga);                  // una riga JSON dalla presa USB: installazione e prove
 void corpoPasso(float ms); bool presenza(float cm); // qualcuno entro questa distanza negli ultimi secondi?
 extern volatile float livelloMic; extern volatile int immaginiAlSecondo;
+extern volatile bool staSentendo; void inDialogo(void); // ha appena risposto: per un po' non serve chiamarlo
 void micBlocco(const int16_t *mono, int n);      // chiamata dall'audio ogni 10 ms
 bool luciInizia(void); void luciPasso(void); void luceProva(int n);
 void ascoltaAdesso(void);                        // registra una frase, come il pulsante del microfono nell'app
-bool inRete(void); void manda(const char *json); void inviaVoce(const int16_t *pcm16k, int n, bool chiamato); void aggiorna(void);
+bool inRete(void); void manda(const char *json); bool mandaVoce(const int16_t *pcm16k, int n); void aggiorna(void);
 const char *versione(void);
