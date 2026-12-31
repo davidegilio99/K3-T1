@@ -79,6 +79,16 @@ Ogni spostamento della testa è una curva a strappo minimo (`firmware/moto.h`): 
 Gesti nuovi, da usare con `{"t":"testa","mossa":"..."}`: `dubbio`, `riflette`, `abbassa`, `ciondola`, `coccola`, `sospiro`, `assopisce`, `risveglio`. Partono da soli con l'emozione giusta. `{"t":"config","vita":0-10,"occhi":20-90}` regola quanto si muove da solo e l'altezza dei tuoi occhi in centimetri sopra il piano.
 `firmware/prova_corpo/` è una prova per i soli servo e radar, da caricare appena arrivano i pezzi.
 
+## Il programma della scheda
+`firmware/scheda/` è il programma completo per la Waveshare ESP32-S3-AUDIO-Board (ESP-IDF 5.4): schermo, altoparlante, microfoni, servo, radar, Wi-Fi, collegamento con l'app, cervello online, aggiornamenti. Il carattere resta in `firmware/k3.cpp`, uguale per app e scheda. **Mai provato su una scheda vera.**
+- Si compila da solo su GitHub (`.github/workflows/scheda.yml`) quando cambia qualcosa in `firmware/`: prova il motore in un simulatore della scheda e, dal ramo `main`, mette il risultato in `public/firmware/`. Dopo ogni pubblicazione fare `git pull`.
+- Prima volta: cavo USB-C dati, Chrome o Edge su computer, pagina `/installa` dell'app. Carica il programma, scrive Wi-Fi e chiave nella scheda, prova i pezzi e regola il centro dei servo.
+- Poi: app, Impostazioni, Rete, Aggiorna K3. Ci sono due copie del programma: se quella nuova non si collega entro 5 minuti torna la precedente.
+- Senza una rete nota K3 apre la sua (`K3-T1`, password sullo schermo): da lì, su `192.168.4.1`, si sceglie il Wi-Fi. Ricorda le ultime sei reti.
+- Ascolto: pulsante nell'app, tasto centrale della scheda, oppure a voce (spento di serie). A voce registra solo se il radar vede qualcuno entro 2,5 metri e manda la frase a `/api/ascolta?chiamato`, che la scarta senza salvarla se non contiene «K3» (`chiamaK3`); dopo una risposta, per 15 secondi il nome non serve.
+- Appena collegata la scheda manda `{"t":"sono","v":"versione"}` e riceve aspetto, parole insegnate e timer, anche con l'app chiusa.
+- Presa USB, una riga JSON per volta: `{"t":"stato"}`, `{"t":"installa",...}`, `{"t":"regola","zeroG":..,"zeroI":..,"versoG":..,"versoI":..,"versoR":..,"usGrado":..,"gira180":..}` e tutti i comandi di `k3_cmd`.
+
 ## Collegare K3 e il Mac (quando arrivano i pezzi)
 WebSocket verso `wss://<indirizzo>/api/filo`, con le intestazioni:
 - `Authorization: Bearer <chiave>` (la trovi in Impostazioni, Rete)
