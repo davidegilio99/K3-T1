@@ -331,9 +331,8 @@ export class Casa extends DurableObject {
   async webSocketMessage(ws, m) {
     const [chi] = this.ctx.getTags(ws); if (chi === 'occhio') { if (typeof m !== 'string') this.immagine(m); return; }
     if (chi === 'guarda') { if (typeof m !== 'string' || m.length > 200) return; if (m === 'v') { const v = this.volo?.get(ws); if (v) { v.n = Math.max(0, v.n - 1); v.q = Date.now(); } return; } let o; try { o = JSON.parse(m); } catch { return; } if (o?.t === 'testa' && Number.isFinite(o.gira) && Number.isFinite(o.inclina)) this.spargi('occhio', JSON.stringify({ t: 'testa', gira: Math.max(-90, Math.min(90, o.gira)), inclina: Math.max(-20, Math.min(20, o.inclina)) })); return; }
-    if (typeof m !== 'string' || m.length > 4096) return; const [da] = this.ctx.getTags(ws);
-    if (da === 'k3' && typeof m !== 'string') { const v = this.udito; if (v && v.n + m.byteLength <= 420000) { v.l.push(m); v.n += m.byteLength; } return; }
-    let o; try { o = JSON.parse(m); } catch { o = null; } if (da === 'k3' && o?.t === 'voce') { if (o.fine) return await this.haSentito(ws); this.udito = o.via ? null : { l: [], n: 0, sempre: !!o.chiamato }; return; } if (da === 'k3' && o?.t === 'sono') return this.accoglie(ws, o); if (da === 'app' && o && typeof o === 'object') this.ricordaAspetto(o);
+    const da = chi; if (da === 'k3' && typeof m !== 'string') { const v = this.udito; if (v && v.n + m.byteLength <= 420000) { v.l.push(m); v.n += m.byteLength; } return; }
+    if (typeof m !== 'string' || m.length > 4096) return; let o; try { o = JSON.parse(m); } catch { o = null; } if (da === 'k3' && o?.t === 'voce') { if (o.fine) return await this.haSentito(ws); this.udito = o.via ? null : { l: [], n: 0, sempre: !!o.chiamato }; return; } if (da === 'k3' && o?.t === 'sono') return this.accoglie(ws, o); if (da === 'app' && o && typeof o === 'object') this.ricordaAspetto(o);
     for (const r of ['app', 'k3', 'mac']) if (r !== da) this.spargi(r, m, ws);
     if (da !== 'app') { if (o && typeof o === 'object') await this.daFuori(o); }
   }
