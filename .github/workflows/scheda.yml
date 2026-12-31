@@ -1,0 +1,11 @@
+name: Programma della scheda
+on:
+  push:
+    branches: [scheda]
+permissions:
+  contents: write
+jobs:
+  prova:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo pronto
