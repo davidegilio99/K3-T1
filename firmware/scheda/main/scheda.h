@@ -17,6 +17,7 @@ bool tasto(int piedino);
 void prendi(void); void lascia(void);            // il motore è uno solo: chi lo tocca lo prende
 struct Presa { Presa() { prendi(); } ~Presa() { lascia(); } };
 void comanda(const char *json);                  // manda un comando al motore
+void specchia(int secondi);                      // l'app chiede di vedere in diretta lo schermo di K3
 void scritta(const char *testo, int ms);         // una frase sullo schermo
 // ---- memoria.cpp
 struct Conf { char server[80], chiave[80]; int zeroG, zeroI, versoG, versoI, versoR, voce, gira180; float usGrado; uint8_t led[7]; }; // voce: 1 = ascolta sempre e risponde se lo chiami

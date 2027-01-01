@@ -32,7 +32,7 @@ static int intero(cJSON *o, const char *k, int d) { cJSON *v = cJSON_GetObjectIt
 static void arriva(const char *t) {
   cJSON *o = cJSON_Parse(t); const char *k = o ? campo(o, "t") : "";
   if (!strcmp(k, "aggiorna")) aggiorna(); else if (!strcmp(k, "ascoltami")) ascoltaAdesso(); else if (!strcmp(k, "orecchie")) { conf.voce = intero(o, "on", 0) > 0; memoriaSalva(); }
-  else if (!strcmp(k, "inteso")) inDialogo();
+  else if (!strcmp(k, "inteso")) inDialogo(); else if (!strcmp(k, "specchio")) specchia(intero(o, "on", 0) > 0 ? 12 : 0);
   else if (*k && strcmp(k, "chi") && strcmp(k, "cambiato") && strcmp(k, "avviso") && strcmp(k, "casa")) comanda(t);
   cJSON_Delete(o);
 }

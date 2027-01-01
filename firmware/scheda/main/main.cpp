@@ -15,7 +15,14 @@
 #include <stdlib.h>
 #include <time.h>
 static SemaphoreHandle_t motore; void prendi(void) { xSemaphoreTakeRecursive(motore, portMAX_DELAY); } void lascia(void) { xSemaphoreGiveRecursive(motore); }
-void comanda(const char *j) { Presa p; k3_cmd(j); }
+// ---- specchio: finché l'app lo chiede, riceve lo stato del motore dieci volte al secondo e una copia di quello che finisce sullo schermo. Lo manda un compito a parte: la rete lenta non ferma i servo
+static const char *COPIE[] = {"schermo", "cuore", "scheda", "timer", "ferma"}; static char *copia[5]; static volatile int nuova = 0; static volatile int64_t specchioFino = 0;
+static void copiaDi(const char *j) { cJSON *o = cJSON_Parse(j), *t = cJSON_GetObjectItem(o, "t"); for (int i = 0; i < 5; i++) if (cJSON_IsString(t) && !strcmp(t->valuestring, COPIE[i])) { size_t n = strlen(j) + 20; char *c = (char *)heap_caps_malloc(n, MALLOC_CAP_SPIRAM); if (!c) break; snprintf(c, n, "{\"t\":\"eco\",\"c\":%s}", j); { Presa p; free(copia[i]); copia[i] = c; nuova = nuova | 1 << i; } } cJSON_Delete(o); }
+void specchia(int s) { int64_t ora = esp_timer_get_time(); if (s > 0 && ora > specchioFino) nuova = 15; specchioFino = s > 0 ? ora + s * 1000000LL : 0; } // chi arriva adesso riceve anche le ultime scritte
+static void specchio(void *) { static char b[2200]; for (;;) { vTaskDelay(pdMS_TO_TICKS(100)); if (esp_timer_get_time() > specchioFino || !inRete()) { nuova = 0; continue; }
+  for (int i = 4; i >= 0; i--) if (nuova >> i & 1) { b[0] = 0; { Presa p; nuova = nuova & ~(1 << i); if (copia[i]) snprintf(b, sizeof b, "%s", copia[i]); } if (*b && strlen(b) < sizeof b - 1) manda(b); }
+  { Presa p; snprintf(b, sizeof b, "%s", k3_vivo()); } manda(b); } }
+void comanda(const char *j) { { Presa p; k3_cmd(j); } copiaDi(j); }
 void scritta(const char *t, int ms) { cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "t", "schermo"); cJSON_AddStringToObject(o, "testo", t); cJSON_AddNumberToObject(o, "ms", ms); char *j = cJSON_PrintUnformatted(o); if (j) { comanda(j); free(j); } cJSON_Delete(o); }
 
 // ---- espansore TCA9555: reset dello schermo, amplificatore, tasti
@@ -67,7 +74,7 @@ extern "C" void app_main(void) { motore = xSemaphoreCreateRecursiveMutex(); memo
 extern "C" void app_main(void) {
   motore = xSemaphoreCreateRecursiveMutex(); usb_serial_jtag_driver_config_t u = {}; u.tx_buffer_size = 1024; u.rx_buffer_size = 1024; if (usb_serial_jtag_driver_install(&u) == ESP_OK) usb_serial_jtag_vfs_use_driver();
   memoriaInizia(); k3_init(esp_random()); cuoreRicorda(); pezzi[3] = i2c(); pezzi[0] = schermoInizia(); pezzi[2] = corpoInizia(); pezzi[4] = luciInizia(); pezzi[1] = audioInizia(); ascoltoInizia(); // se un pezzo manca, il resto funziona lo stesso
-  xTaskCreatePinnedToCore(vita, "vita", 8000, nullptr, 12, nullptr, 0); xTaskCreatePinnedToCore(usb, "usb", 8000, nullptr, 3, nullptr, 0); reteInizia(); stato();
+  xTaskCreatePinnedToCore(vita, "vita", 8000, nullptr, 12, nullptr, 0); xTaskCreatePinnedToCore(usb, "usb", 8000, nullptr, 3, nullptr, 0); xTaskCreatePinnedToCore(specchio, "specchio", 5000, nullptr, 2, nullptr, 0); reteInizia(); stato();
   for (int i = 1;; i++) { vTaskDelay(pdMS_TO_TICKS(60000)); if (i % 10 == 0) cuoreSalva(); }
 }
 #endif
